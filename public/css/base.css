@@ -1,0 +1,21 @@
+/* base.css: the design tokens the dashboard type used to supply. */
+:root {
+  --font-anthropic-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-anthropic-serif: 'Space Grotesk', 'Inter', sans-serif;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 20px;
+  --cds-pad-md: 12px; --cds-pad-lg: 18px; --cds-radius: 14px;
+  --cds-font-size-caption: 12px; --cds-font-size-body: 14.5px; --cds-font-size-heading: 18px; --cds-font-size-title: 30px;
+  --cds-font-weight-medium: 600; --cds-ease-out: cubic-bezier(.2,.8,.2,1); --cds-dur-slow: .25s;
+}
+html, body { margin: 0; background: #0d1117; }
+#dash-root { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; min-height: 100vh; box-sizing: border-box; }
+@media (max-width: 600px) { #dash-root { padding: 12px 10px 32px; } :root { --cds-font-size-title: 24px; --cds-pad-lg: 14px; } }
+.site-stamp { font: 12px/1.4 var(--font-anthropic-sans); color: #8591a0; margin: 0 0 10px; }
+a { color: #6aa8ff; }
+.acct-live { font-size: 11px; font-weight: 600; color: #4ccf9c; border: 1px solid rgba(76,207,156,.4); border-radius: 999px; padding: 2px 8px; vertical-align: middle; margin-left: 6px; }
+.acct-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 10px; }
+.acct-k { font-size: 12px; color: #c3cbd5; text-transform: uppercase; letter-spacing: .04em; }
+.acct-v { font: 600 22px var(--font-anthropic-serif); color: #f2f4f7; }
+.acct-pos { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 8px 0; border-top: 1px solid #2e3845; font-size: 14px; color: #dde3ea; font-variant-numeric: tabular-nums; }
+.acct-ord { font-size: 13.5px; color: #c3cbd5; padding: 3px 0; }
+.pos { color: #4ccf9c; } .neg { color: #ff6f7b; }

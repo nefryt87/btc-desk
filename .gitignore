@@ -1,0 +1,8 @@
+pipeline/work/
+pipeline/out/
+__pycache__/
+.DS_Store
+pipeline/raw/*
+!pipeline/raw/ndx.csv
+!pipeline/raw/spx.csv
+!pipeline/raw/dxy.csv

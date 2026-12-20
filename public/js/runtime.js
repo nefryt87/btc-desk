@@ -1,0 +1,166 @@
+// runtime.js: a small stand-alone runtime for the BTC desk page.
+// It gives the page scripts the same `dash` API they were written for
+// (data, draw, onData, calc, loader, refresh, params), reading datasets
+// from /data/*.json and live prices straight from the Hyperliquid API.
+(function () {
+  'use strict';
+  const HL = 'https://api.hyperliquid.xyz/info';
+  const WALLET = '0xD6c315Baff6A0dAE85fce70A001C7445a86e9028';
+  const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('btcdesk:' + k)); localStorage.setItem('btcdesk:' + k, JSON.stringify(v)); } catch (e) { return null; } };
+
+  const sources = {};      // id -> {kind, url | call}
+  const state = {};        // id -> {status, data, message, meta, columns, refreshing, truncated}
+  const loaders = {};      // id -> fn({answer})
+  const calcs = {};        // id -> {inputs, fn}
+  const draws = {};        // name -> fn(el)
+  const onDataFns = [];
+  let params = {};
+  let ver = 0;             // bumps on every data change
+
+  const empty = (status, msg) => ({status, data: [], message: msg || '', meta: [], columns: [], refreshing: false, truncated: false});
+
+  // ---------- Hyperliquid -> Crypto.com-shaped answers (what the page's loaders read) ----------
+  const post = (body) => fetch(HL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then((r) => { if (!r.ok) throw new Error('Hyperliquid ' + r.status); return r.json(); });
+  const IV = {'15m': ['15m', 15 * 60e3], '1h': ['1h', 3600e3], '4h': ['4h', 4 * 3600e3], '1D': ['1d', 86400e3], '7D': ['1w', 7 * 86400e3]};
+  async function candles(tf, n) {
+    const [iv, ms] = IV[tf]; const now = Date.now();
+    const k = await post({type: 'candleSnapshot', req: {coin: 'BTC', interval: iv, startTime: now - ms * (n || 300), endTime: now}});
+    return k.map((c) => ({t: c.t, o: +c.o, h: +c.h, l: +c.l, c: +c.c, v: +c.v}));
+  }
+  async function callAnswer(call) {
+    if (call.tool === 'get_candlestick') {
+      const rows = await candles(call.args.timeframe, 300);
+      return JSON.stringify({data: rows.map((r) => Object.assign({timestamp: r.t}, r))});
+    }
+    if (call.tool === 'get_ticker') {
+      const [meta, ctx] = await post({type: 'metaAndAssetCtxs'});
+      const i = meta.universe.findIndex((u) => u.name === 'BTC'); const c = ctx[i];
+      const h1 = await candles('1h', 25);
+      const last = +c.markPx, prev = h1.length ? h1[0].o : +c.prevDayPx;   // price 24 hours ago
+      return JSON.stringify({data: [{i: 'BTC_USD', a: last, h: Math.max(...h1.map((r) => r.h), last), l: Math.min(...h1.map((r) => r.l), last), c: last / prev - 1, t: Date.now()}]});
+    }
+    throw new Error('Unknown live call ' + call.tool);
+  }
+
+  // ---------- loading ----------
+  async function load(id) {
+    const src = sources[id];
+    if (!src) { state[id] = empty('missing', 'No dataset named ' + id); return; }
+    const prev = state[id];
+    state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: true}) : empty('loading');
+    try {
+      let rows, meta = [];
+      if (src.kind === 'file') {
+        const j = await fetch(src.url + '?v=' + (window.__DATA_VERSION__ || '')).then((r) => { if (!r.ok) throw new Error(src.url + ' ' + r.status); return r.json(); });
+        rows = Array.isArray(j) ? j : j.rows; meta = j.meta || [];
+      } else if (src.kind === 'call') {
+        const answer = await callAnswer(src.call);
+        rows = loaders[id] ? loaders[id]({answer}) : JSON.parse(answer).data;
+      } else if (src.kind === 'store') {
+        const doc = LS('doc:' + src.path); rows = doc ? [doc] : [];
+      } else if (src.kind === 'account') {
+        rows = await account();
+      }
+      state[id] = {status: 'ok', data: rows, message: '', meta, columns: rows && rows[0] ? Object.keys(rows[0]) : [], refreshing: false, truncated: false};
+    } catch (e) {
+      console.error('[dash] ' + id, e);
+      state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: false}) : empty('error', String(e.message || e));
+    }
+    ver++; schedule();
+  }
+
+  async function account() {
+    const out = [];
+    for (const dex of ['', 'xyz']) {
+      const s = await post({type: 'clearinghouseState', user: WALLET, dex});
+      const ords = await post({type: 'frontendOpenOrders', user: WALLET, dex});
+      s.assetPositions.forEach((p) => { const q = p.position; out.push({kind: 'position', coin: q.coin, size: +q.szi, entry: +q.entryPx, upnl: +q.unrealizedPnl, liq: q.liquidationPx == null ? null : +q.liquidationPx, value: +q.positionValue, has_stop: ords.some((o) => o.coin === q.coin && o.triggerPx && o.reduceOnly !== false)}); });
+      ords.forEach((o) => out.push({kind: 'order', coin: o.coin, side: o.side === 'B' ? 'Buy' : 'Sell', size: +o.sz, price: +o.limitPx, type: o.orderType, trigger: o.triggerPx ? +o.triggerPx : null}));
+    }
+    const sp = await post({type: 'spotClearinghouseState', user: WALLET});
+    const usdc = sp.balances.find((b) => b.coin === 'USDC');
+    out.unshift({kind: 'equity', coin: 'USDC', value: usdc ? +usdc.total : 0});
+    return out;
+  }
+
+  function calcState(id) {
+    const c = calcs[id];
+    if (c.ver === ver && c.pver === JSON.stringify(params)) return c.state;
+    const ins = c.inputs.map((i) => dash.data(i));
+    const bad = ins.find((d) => d.status !== 'ok');
+    let st;
+    if (bad) st = {status: bad.status === 'missing' ? 'error' : bad.status, data: null, message: bad.message, meta: [], columns: [], refreshing: false, truncated: false};
+    else {
+      try {
+        const v = c.fn.apply(null, ins.map((d) => d.data));
+        st = {status: 'ok', data: v, message: '', meta: [], columns: Array.isArray(v) && v[0] && typeof v[0] === 'object' ? Object.keys(v[0]) : [], refreshing: ins.some((d) => d.refreshing), truncated: false};
+      } catch (e) { console.error('[dash] calc ' + id, e); st = {status: 'error', data: null, message: String(e.message || e), meta: [], columns: [], refreshing: false, truncated: false}; }
+    }
+    c.ver = ver; c.pver = JSON.stringify(params); c.state = st;
+    return st;
+  }
+
+  // ---------- marks: fill plain value elements that no script draws ----------
+  const fmt = (v) => typeof v === 'number' ? (Number.isInteger(v) ? d3.format(',')(v) : d3.format(',.2~f')(v)) : v == null ? '—' : String(v);
+  function whereMatch(row, where) {
+    return where.split('&').every((p) => { const [k, v] = p.split('=').map(decodeURIComponent); return String(row[k]) === v; });
+  }
+  function fillMarks() {
+    document.querySelectorAll('[data-source][data-field]:not([data-draw])').forEach((el) => {
+      if (el.closest('thead') || el.tagName === 'TH') return;
+      const rowSel = el.getAttribute('data-row'), where = el.getAttribute('data-where');
+      if (rowSel == null && where == null) return;
+      const d = dash.data(el.getAttribute('data-source'));
+      if (d.status !== 'ok' || !Array.isArray(d.data)) { el.textContent = '—'; return; }
+      const r = where != null ? d.data.find((x) => whereMatch(x, where)) : d.data[+rowSel];
+      el.textContent = r ? fmt(r[el.getAttribute('data-field')]) : '—';
+    });
+  }
+
+  // ---------- rendering ----------
+  let queued = false;
+  function schedule() { if (queued) return; queued = true; requestAnimationFrame(render); }
+  function runDraw(name) {
+    const fn = draws[name]; if (!fn) return;
+    document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => { try { fn(el); } catch (e) { console.error('[dash] draw ' + name, e); } });
+  }
+  function render() {
+    queued = false;
+    Object.keys(draws).forEach(runDraw);
+    onDataFns.forEach((fn) => { try { fn(); } catch (e) { console.error('[dash] onData', e); } });
+    fillMarks();
+    document.querySelectorAll('[data-draw]').forEach((el) => { if (!draws[el.getAttribute('data-draw')] && !el.textContent.trim()) el.textContent = '—'; });
+  }
+
+  const dash = {
+    data(id) {
+      if (calcs[id]) return calcState(id);
+      if (!state[id]) { state[id] = empty('loading'); load(id); }
+      return state[id];
+    },
+    draw(name, fn) { if (fn) { draws[name] = fn; schedule(); } else runDraw(name); },
+    onData(fn) { onDataFns.push(fn); schedule(); },
+    calc(id, spec) { calcs[id] = {inputs: spec.inputs || [], fn: spec.fn, ver: -1}; },
+    loader(id, spec) { loaders[id] = spec.fn; },
+    refresh(id) { if (sources[id]) load(id); },
+    params() { return params; },
+    setParams(p) { params = Object.assign({}, params, p); LS('params', params); ver++; schedule(); },
+    resetParams() { params = Object.assign({}, window.__DEFAULT_PARAMS__ || {}); LS('params', null); ver++; schedule(); },
+    setLink() {},
+    colors: ['var(--cds-chart-categorical-1)', 'var(--cds-chart-categorical-2)', 'var(--cds-chart-categorical-3)', 'var(--cds-chart-categorical-4)'],
+  };
+
+  // The page's liquidation paste box saves through claude.use('db'); keep it in this browser.
+  window.claude = {use: async (what) => what === 'db' ? {doc: (path) => ({set: async (obj) => { LS('doc:' + path, obj); }, get: async () => LS('doc:' + path)})} : null};
+
+  window.dash = dash;
+  window.__initDash = function (manifest, defaults) {
+    Object.assign(sources, manifest.sources);
+    window.__DATA_VERSION__ = manifest.version;
+    window.__DEFAULT_PARAMS__ = defaults || {};
+    params = Object.assign({}, defaults || {}, LS('params') || {});
+  };
+  window.addEventListener('resize', () => schedule());
+  // live sources refresh every 60 s while the tab is visible
+  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (sources[id].kind === 'call' || sources[id].kind === 'account') { if (state[id]) load(id); } }); }, 60e3);
+})();

@@ -1,0 +1,58 @@
+# BTC desk: seasonal map, live trade desk and alert bot
+
+A static website (Vercel) plus two GitHub Actions jobs. No server, no database, no API keys except Telegram's.
+
+| Part | Where it runs | How often |
+|---|---|---|
+| Dashboard page | Vercel, `public/` | Live price, VWAPs, timeframe trends and your account load in the browser from Hyperliquid every minute |
+| Data refresh | GitHub Actions, `pipeline/run.sh` | 5:07 am and 5:07 pm CT. Rebuilds the cycle, valuation, levels, seasonal and macro data, commits it, and Vercel redeploys |
+| Alert bot | GitHub Actions, `alerts/check.py` | Every 30 min: messages you on Telegram only when a level is hit (silent otherwise). 6 am CT: morning report |
+
+## One-time setup (about 10 minutes)
+
+### 1. Put the code on GitHub
+1. On github.com, click **New repository**. Name it `btc-desk` and make it **Private**. Leave the README, .gitignore and license boxes unticked. Create it.
+2. On the empty repo page, click **uploading an existing file**. Unzip `btc-desk.zip` on your computer, open the `btc-desk` folder, and drag **everything inside it** (including the hidden `.github` folder) into the page. Commit.
+   - Mac: in Finder press Cmd+Shift+. to show the hidden `.github` folder before you drag.
+   - Or with git: `cd btc-desk && git remote add origin https://github.com/<you>/btc-desk.git && git push -u origin main`
+3. Repo **Settings → Actions → General → Workflow permissions**: choose **Read and write permissions** and save. (The jobs need it to commit refreshed data.)
+
+### 2. Deploy on Vercel
+1. vercel.com → **Add New → Project** → import `btc-desk` from GitHub.
+2. Framework preset **Other**. Leave Build command empty; Output directory is `public` (vercel.json sets it). **Deploy**.
+3. You get a URL like `btc-desk-xyz.vercel.app`. Every data commit redeploys it automatically.
+4. Optional: in GitHub **Settings → Secrets and variables → Actions → Variables**, add `SITE_URL` = that URL so the morning report links to it.
+
+### 3. Telegram alerts
+1. In Telegram, message **@BotFather** → `/newbot` → pick a name. Copy the token it gives you.
+2. Send your new bot any message (e.g. "hi").
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. Find `"chat":{"id":123456789` and copy the number.
+4. GitHub repo **Settings → Secrets and variables → Actions → New repository secret**: add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+5. **Actions** tab → **Price alerts** → **Run workflow** (mode `test`). You should get "BTC desk alert bot is connected".
+6. **Actions** tab → **Refresh dashboard data** → **Run workflow** once, so the first refresh doesn't wait for the schedule.
+
+## Changing alerts
+Edit `alerts/alerts.json` on GitHub (pencil icon, works on the phone app too):
+
+```json
+{"id": "btc-48200-resistance", "coin": "BTC", "when": "above", "price": 48200, "note": "Swing-short zone", "active": true}
+```
+
+- `when`: `above` / `below` fire on any touch, wicks included. `close_above` / `close_below` fire when a candle of `tf` (`15m`, `1h`, `4h`, `1d`) closes past the level.
+- `coin`: `BTC`, `ETH`, `SOL`, `xyz:XYZ100` (Nasdaq) or any Hyperliquid coin.
+- Each alert fires once. To re-arm one, change its `id`. Set `"active": false` to pause it.
+- The bot also warns you once whenever an open position has **no stop order**.
+
+## Limits worth knowing
+- Alerts can arrive up to ~30 minutes late (GitHub runs schedules best-effort). It's for swing levels, not scalps: use Hyperliquid's own price alerts for those.
+- Private repo: 2,000 free Actions minutes a month; this setup uses about 1,700. If you make the repo public, minutes are unlimited and you can set the alert cron to `*/10`.
+- The page and the bot read your wallet from Hyperliquid's public API. Anyone with the site URL sees your equity, positions and orders. Vercel URLs aren't listed anywhere, but share the link only with people you'd show your account to. (To hide it, delete the `account` section in `build_site.py`.)
+- The hand-written trade plan (`week_trades`, `week_ahead`, `roadmap`, events after Feb 28, the seasonal window Nov 28 – Feb 28) doesn't update itself. Ask Claude to refresh it and commit the new files to `pipeline/static/`.
+- Pasted CoinGlass liquidations are saved in your browser only.
+
+## Run it yourself
+```bash
+bash pipeline/run.sh                # fetch everything, rebuild public/
+python3 -m http.server -d public    # open http://localhost:8000
+python3 alerts/check.py --daily     # prints the morning report if no Telegram secrets are set
+```
