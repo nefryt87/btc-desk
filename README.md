@@ -12,9 +12,9 @@ A static website (Vercel) plus two GitHub Actions jobs. No server, no database, 
 
 ### 1. Put the code on GitHub
 1. On github.com, click **New repository**. Name it `btc-desk` and make it **Private**. Leave the README, .gitignore and license boxes unticked. Create it.
-2. On the empty repo page, click **uploading an existing file**. Unzip `btc-desk.zip` on your computer, open the `btc-desk` folder, and drag **everything inside it** (including the hidden `.github` folder) into the page. Commit.
-   - Mac: in Finder press Cmd+Shift+. to show the hidden `.github` folder before you drag.
-   - Or with git: `cd btc-desk && git remote add origin https://github.com/<you>/btc-desk.git && git push -u origin main`
+2. Easiest, with git installed: unzip `btc-desk.zip`, then in a terminal
+   `cd btc-desk && git init -b main && git add -A && git commit -m init && git remote add origin https://github.com/<you>/btc-desk.git && git push -u origin main`
+   - Without git: on the empty repo page click **uploading an existing file**. GitHub takes 100 files per upload, so do it twice: first drag the `public` folder plus the loose files and the `alerts` and `.github` folders, commit; then **Add file → Upload files** and drag the `pipeline` folder, commit. (Mac: press Cmd+Shift+. in Finder to see the hidden `.github` folder.)
 3. Repo **Settings → Actions → General → Workflow permissions**: choose **Read and write permissions** and save. (The jobs need it to commit refreshed data.)
 
 ### 2. Deploy on Vercel
