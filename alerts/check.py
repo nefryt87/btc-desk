@@ -138,7 +138,7 @@ def daily():
             lines.append(f"• {'Long' if p['size'] > 0 else 'Short'} {abs(p['size'])} {p['coin'].replace('xyz:', '')} @ {fmt(p['entry'])} · {p['upnl']:+,.0f} · {'stop set' if p['stop'] else 'NO STOP'}")
     except Exception as e:
         lines.append(f"\nAccount: error {e}")
-    site = os.environ.get("SITE_URL")
+    site = os.environ.get("SITE_URL") or "https://btc-desk-lime.vercel.app"
     if site: lines.append(f"\n<a href=\"{site}\">Open the desk</a>")
     send("\n".join(lines))
 

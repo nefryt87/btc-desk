@@ -21,7 +21,7 @@ A static website (Vercel) plus two GitHub Actions jobs. No server, no database, 
 1. vercel.com → **Add New → Project** → import `btc-desk` from GitHub.
 2. Framework preset **Other**. Leave Build command empty; Output directory is `public` (vercel.json sets it). **Deploy**.
 3. You get a URL like `btc-desk-xyz.vercel.app`. Every data commit redeploys it automatically.
-4. Optional: in GitHub **Settings → Secrets and variables → Actions → Variables**, add `SITE_URL` = that URL so the morning report links to it.
+4. Live at **https://btc-desk-lime.vercel.app** (the morning report links there).
 
 ### 3. Telegram alerts
 1. In Telegram, message **@BotFather** → `/newbot` → pick a name. Copy the token it gives you.
