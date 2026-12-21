@@ -1,8 +1,11 @@
 name: Price alerts
 on:
   schedule:
-    - cron: "*/15 * * * *"   # every 15 min (public repo: Actions minutes are free; GitHub can run a few min late)
-    - cron: "0 12 * * *"     # 6:00 am CT morning report (12:00 UTC; 5 am CT during daylight time)
+    - cron: "7,22,37,52 * * * *"   # every 15 min, off the busy top of the hour. GitHub may skip runs: each run looks back to the last good one
+    - cron: "3 12 * * *"           # 6:03 am CT morning report; if skipped, the next check before noon sends it
+  push:                            # editing the alerts checks them right away
+    branches: [main]
+    paths: ["alerts/alerts.json", "alerts/check.py", ".github/workflows/alerts.yml"]
   workflow_dispatch:
     inputs:
       mode:
@@ -10,28 +13,45 @@ on:
         default: "test"
 permissions:
   contents: write
-concurrency: { group: repo-write, cancel-in-progress: false }
+  actions: write     # read past runs, and restart an overdue data refresh
+concurrency: { group: alerts, cancel-in-progress: false }
 jobs:
   alerts:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       SITE_URL: ${{ vars.SITE_URL }}
+      GITHUB_TOKEN: ${{ github.token }}
+      MODE_IN: ${{ github.event.inputs.mode }}
+      CRON: ${{ github.event.schedule }}
     steps:
       - uses: actions/checkout@v4
+      - name: Telegram connected?
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then echo "::notice title=Telegram::connected"
+          else echo "::warning title=Telegram not connected::Add the TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets"; fi
       - name: Run
         run: |
-          MODE="${{ github.event.inputs.mode }}"
-          if [ "${{ github.event.schedule }}" = "0 12 * * *" ]; then MODE=daily; fi
-          [ -z "$MODE" ] && MODE=check
+          MODE="${MODE_IN:-check}"
+          if [ "$CRON" = "3 12 * * *" ]; then MODE=daily; fi
           case "$MODE" in daily) python3 alerts/check.py --daily ;; test) python3 alerts/check.py --test ;; *) python3 alerts/check.py ;; esac
       - name: Save alert state
+        if: always()
         run: |
           git config user.name "btc-desk-bot"
           git config user.email "btc-desk-bot@users.noreply.github.com"
-          git add alerts/state.json 2>/dev/null || true
+          git add alerts/state.json
           git diff --cached --quiet && exit 0
           git commit -m "Alert state" -q
-          git pull --rebase --autostash -q && git push -q
+          for i in 1 2 3; do git pull --rebase --autostash -q && git push -q && exit 0; sleep 5; done; exit 1
+      - name: Restart the data refresh if it is overdue
+        if: always()
+        run: |
+          python3 - <<'EOF' || gh workflow run refresh-data.yml
+          import re, sys, datetime as d
+          t = re.search(r'"built_at": "([^"]+)Z"', open("public/data/manifest.js").read()).group(1)
+          h = (d.datetime.now(d.timezone.utc) - d.datetime.fromisoformat(t + "+00:00")).total_seconds() / 3600
+          print(f"data is {h:.1f} h old"); sys.exit(h > 13)
+          EOF

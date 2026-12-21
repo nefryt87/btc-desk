@@ -3,11 +3,11 @@
 import json, sys
 OUT = sys.argv[1]; CODE = open(__file__).read()
 L = lambda n: json.load(open(f"{OUT}/{n}.json"))["rows"]
-lv = {r["level"]: r["price"] for r in L("levels")}
+lv = {r["level"]: r["price"] for r in L("levels")}; by = {r["slug"]: r for r in L("levels") if r.get("slug")}
 def dump(name, rows, inputs):
     json.dump({"rows": rows, "meta": [{"label": "plan_levels.py", "value": CODE, "type": "code", "lang": "python"}, {"label": "Inputs", "value": inputs}]}, open(f"{OUT}/{name}.json", "w"), separators=(",", ":"))
 r = lambda x: int(round(x / 100.0) * 100)
-crash, d16, avl = lv["Dec 5 crash low"], lv["Dec 16 low"], lv["Anchored VWAP from Dec 5 low"]
+crash, d16, avl = (by[s]["price"] for s in ("crash_low", "range_low", "avwap_low")); crash_nm = by["crash_low"]["level"]
 h13, fomc, real = lv["Dec 13 high"], lv["Dec 9 FOMC high"], lv["Realized price (MVRV 1)"]
 f786, f705, mv75 = lv["Fib 0.786 of 15.8k-125k"], lv["Fib 0.705 of 15.8k-125k"], [v for k, v in lv.items() if "x 0.75" in k][0]
 trend, w200n = lv["Drawdown-trend bottom"], lv["200-week SMA"]
@@ -17,7 +17,7 @@ pb = [
      "entry": r(d16 + 300), "stop": r(crash - 400), "t1": r(avl), "t2": r(h13), "when": "Best Dec 18-22, Jan 1-7 or Feb 1-14", "kill": f"4h close back under {k(crash)}"},
     {"id": "A2", "if": f"A daily close above {k(avl)} (VWAP from the crash low) and the retest holds", "then": "Long the reclaim of the crash-low VWAP", "entry": r(avl + 200), "stop": r(avl * 0.97),
      "t1": r(h13), "t2": r(real), "when": "Dec 18-22, Jan 1-7 or Feb 1-14", "kill": f"Daily close back under {k(avl * 0.97)}"},
-    {"id": "B1", "if": f"A 4h close below {k(crash)} (Dec 5 crash low) on rising open interest", "then": "Short the retest (breakdown)", "entry": r(crash - 200), "stop": r(crash * 1.03),
+    {"id": "B1", "if": f"A 4h close below {k(crash)} ({crash_nm}) on rising open interest", "then": "Short the retest (breakdown)", "entry": r(crash - 200), "stop": r(crash * 1.03),
      "t1": r(mv75), "t2": r(trend), "when": "Dec 23-31, Jan 15-31 or Feb 15-28 lean weak", "kill": f"4h close back above {k(crash * 1.03)}"},
     {"id": "B2", "if": f"A rally fails at {k(real)}-{k(fomc)} (realized price, FOMC high, daily EMA 20) with a lower high", "then": "Short the rejection", "entry": r(real), "stop": r(fomc + 1200),
      "t1": r(f705), "t2": r(avl), "when": "Mid-January (Jan 15-31) or late February fade windows", "kill": f"Daily close above {k(fomc + 1200)}"},

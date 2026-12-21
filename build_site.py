@@ -11,7 +11,7 @@ FILES = ("accumulation_backtest accumulation_plan backtest balanced_price cluste
          "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits playbook "
          "projection quarters roadmap scorecard season_days seasonal_v2 technicals valuation valuation_history "
          "volume_profile week_ahead week_trades windows ytd").split()
-CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"})}
+CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"}), "live_xyz": ("get_ticker", {"instrument_name": "XYZ100", "coin": "xyz:XYZ100"})}
 for tf, ids in (("15m", ["ltf_15m"]), ("1h", ["ltf_1h", "vwap_1h"]), ("4h", ["ltf_4h", "vwap_4h"]), ("1D", ["ltf_1d", "vwap_1d"]), ("7D", ["ltf_1w"])):
     for i in ids: CALLS[i] = ("get_candlestick", {"instrument_name": "BTC_USD", "timeframe": tf})
 
@@ -33,6 +33,8 @@ manifest = {"version": version, "built_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', 
 params = json.load(open(os.path.join(ROOT, 'pipeline', 'params.json')))
 open(os.path.join(PUB, 'data', 'manifest.js'), 'w').write(
     "window.__initDash(" + json.dumps(manifest) + ", " + json.dumps(params) + ");\n")
+
+json.dump({'version': version}, open(os.path.join(PUB, 'data', 'version.json'), 'w'))
 
 # ---- page ----
 body = open(os.path.join(PUB, 'index.src.html')).read()
@@ -60,7 +62,7 @@ head = f"""<!DOCTYPE html>
 <script src="js/runtime.js?v={version}"></script>
 <script src="data/manifest.js?v={version}"></script>
 </head><body><div id="dash-root">
-<p class="site-stamp">Data built {manifest['built_at'].replace('T', ' ')[:16]} UTC · live prices from Hyperliquid</p>
+<p class="site-stamp" id="site-stamp" data-built="{manifest['built_at']}">Data built {manifest['built_at'].replace('T', ' ')[:16]} UTC · live prices from Hyperliquid</p>
 """
 open(os.path.join(PUB, 'index.html'), 'w').write(head + body + "\n</div></body></html>\n")
 print("built", version, len(sources), "sources")

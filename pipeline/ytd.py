@@ -5,7 +5,7 @@ import csv, json, math, statistics as st, sys, time
 from datetime import date, datetime, timedelta, timezone
 HLF, SPX, DXY, OUT = sys.argv[1:5]
 CODE = open(__file__).read()
-Y0 = date(2025, 12, 31)   # base: the 2025 year-end close
+Y0 = date(datetime.now(timezone.utc).year - 1, 12, 31)   # base: last year's final close; rolls over on Jan 1
 def ser_hl(cs): return {datetime.fromtimestamp(c["t"] / 1000, timezone.utc).date(): float(c["c"]) for c in cs}
 def ser_fred(fn): return {date.fromisoformat(r[0]): float(r[1]) for r in list(csv.reader(open(fn)))[1:] if r[1] not in ("", ".")}
 hl = json.load(open(HLF))
@@ -14,7 +14,7 @@ A = [
     ("Ether", "Crypto", ser_hl(hl["ETH"]), "Hyperliquid ETH perp"),
     ("Solana", "Crypto", ser_hl(hl["SOL"]), "Hyperliquid SOL perp"),
     ("Hyperliquid (HYPE)", "Crypto", ser_hl(hl["HYPE"]), "Hyperliquid HYPE perp"),
-    ("S&P 500", "Index", ser_fred(SPX), "FRED SP500 (cash index close)"),
+    ("S&P 500", "Index", ser_fred(SPX), "FRED SP500 / Yahoo (cash index close)"),
     ("Nasdaq-100 (XYZ100)", "Index", ser_hl(hl["xyz:XYZ100"]), "Hyperliquid xyz:XYZ100 perp"),
     ("Gold", "Commodity", ser_hl(hl["xyz:GOLD"]), "Hyperliquid xyz:GOLD perp"),
     ("Silver", "Commodity", ser_hl(hl["xyz:SILVER"]), "Hyperliquid xyz:SILVER perp"),
@@ -57,7 +57,7 @@ for name, grp, s, src in A:
 rows.sort(key=lambda r: -r["ytd_pct"])
 asof = time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())
 meta = [{"label": "ytd.py", "value": CODE, "type": "code", "lang": "python"},
-        {"label": "Inputs", "value": f"Hyperliquid candleSnapshot 1d from 2025-12-20; FRED SP500 and DTWEXBGS; pulled {asof}"},
-        {"label": "Method", "value": "YTD = last close vs the 2025 year-end close (or the first close, where a market listed later). Correlation = Pearson of daily log returns on the dates both series share: 90 days back from the last BTC candle, and since Dec 31. S&P pairs use only US trading days; Hyperliquid daily candles close at 00:00 UTC, 3 hours after the US cash close. The current day's candle is partial."}]
+        {"label": "Inputs", "value": f"Hyperliquid candleSnapshot 1d; FRED SP500 (Yahoo when FRED lags) and DTWEXBGS; pulled {asof}"},
+        {"label": "Method", "value": "YTD = last close vs the prior year-end close (or the first close, where a market listed later). Correlation = Pearson of daily log returns on the dates both series share: 90 days back from the last BTC candle, and since Dec 31. S&P pairs use only US trading days; Hyperliquid daily candles close at 00:00 UTC, 3 hours after the US cash close. The current day's candle is partial."}]
 json.dump({"rows": rows, "meta": meta}, open(f"{OUT}/ytd.json", "w"), separators=(",", ":"))
 for r in rows: print(r["asset"], r["ytd_pct"], r["from_ytd_high_pct"], r["corr_btc_90d"], r["as_of"])

@@ -11,7 +11,10 @@ dash.draw('wk-days', (el) => {
   el.replaceChildren();
   const cm = new Map(C.data.map((r) => [r.date, r]));
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  P.data.forEach((p) => {
+  const today = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10);
+  const left = P.data.filter((p) => p.date >= today);
+  if (!left.length) { el.textContent = 'This plan has run out: its last day was ' + (P.data.length ? SM.fmtDayW(SM.parse(P.data[P.data.length - 1].date)) : 'not set') + '. Ask Claude for a new one.'; return; }
+  left.forEach((p) => {
     const c = cm.get(p.date) || {}; const v = Number(c.season_points || 0);
     const card = mk('div', 'wk-day ' + (v > 0 ? 'wk-up' : v < 0 ? 'wk-dn' : 'wk-mx'));
     const head = mk('div', 'wk-head');
@@ -39,7 +42,8 @@ dash.draw('wk-trades', (tb) => {
     const st = td('', 'w'); const b = document.createElement('b'); b.textContent = r.setup; st.append(b, document.createElement('br'), document.createTextNode(r.trigger)); if (r.note) { const nt = document.createElement('div'); nt.className = 'wk-why'; nt.textContent = r.note; st.appendChild(nt); }
     td(SM.usd(r.entry), 'n'); td(SM.usd(r.stop), 'n neg'); td(SM.usd(r.t1) + ' / ' + SM.usd(r.t2), 'n pos');
     td(r.rr_t1 + 'R / ' + r.rr_t2 + 'R', 'n');
-    td(r.size_btc + ' ' + (r.unit || 'BTC') + ' · $' + r.risk_usd, 'n');
+    const risk = Number((dash.params() || {}).risk) || r.risk_usd;   // live 1% of equity, or the figure typed in the auto plan
+    td(Number((risk / Math.abs(r.entry - r.stop)).toFixed(3)) + ' ' + (r.unit || 'BTC') + ' · $' + risk, 'n');
     td(r.best_days, 'w');
     const L = dash.data('trade_live'); const lv = L.status === 'ok' && L.data ? L.data.find((x) => x.id === r.id) : null;
     const stc = td('', 'w'); const s2 = document.createElement('span'); s2.className = 'dk-pill ' + (lv ? (lv.tone === 'live' ? 'pos' : lv.tone === 'off' ? 'neg' : 'neu') : 'neu'); s2.style.whiteSpace = 'normal'; s2.textContent = lv ? lv.state : r.status; stc.append(s2, document.createElement('br'), document.createTextNode('Invalid: ' + r.kill));

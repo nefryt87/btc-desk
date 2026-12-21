@@ -26,14 +26,14 @@ for c in (1, 2, 3):
 dump("leverage_study", study, "CoinMetrics PriceUSD and CapMVRVCur, daily closes; worst further drop within 730 days of entry; max leverage = 100 / that drop (before maintenance margin)")
 liq = lambda px, lev: round(px * (1 - 1 / lev + 0.01) / 100) * 100
 r100 = lambda x: int(round(x / 100) * 100)
-real = lv["Realized price (MVRV 1)"]; w200 = lv["200-week SMA"]; f786 = lv["Fib 0.786 of 15.8k-125k"]; crash = lv["Dec 5 crash low"]; avl = lv["Anchored VWAP from Dec 5 low"]
+real = lv["Realized price (MVRV 1)"]; w200 = lv["200-week SMA"]; f786 = lv["Fib 0.786 of 15.8k-125k"]; by = {r["slug"]: r for r in L("levels") if r.get("slug")}; crash = by["crash_low"]["price"]; avl = by["avwap_low"]["price"]; crash_day = by["crash_low"]["level"].replace(" crash low", "")
 entries = [
-    {"id": "L1", "share_of_booster": "1/3", "trigger": f"Capitulation wick into the zone, then a 4h close back above its low (the Dec 5 wick to ${crash/1000:.1f}k reclaimed: this one is live on a higher low)", "zone_low": r100(f786), "zone_high": r100(avl), "leverage": 2, "liq_est": liq(43000, 2), "kind": "zone"},
+    {"id": "L1", "share_of_booster": "1/3", "trigger": f"Capitulation wick into the zone, then a 4h close back above its low (the {crash_day} wick to ${crash/1000:.1f}k reclaimed: this one is live on a higher low)", "zone_low": r100(f786), "zone_high": r100(avl), "leverage": 2, "liq_est": liq(43000, 2), "kind": "zone"},
     {"id": "L2", "share_of_booster": "1/3", "trigger": "MVRV back above 1: a daily close back above realized price after trading below it (MVRV went under 1 on Dec 4)", "zone_low": r100(real), "zone_high": r100(real * 1.06), "leverage": 2, "liq_est": liq(real * 1.03, 2), "kind": "mvrv"},
     {"id": "L3", "share_of_booster": "1/3", "trigger": "Weekly close above the 200-week SMA", "zone_low": r100(w200), "zone_high": r100(w200 * 1.03), "leverage": 2, "liq_est": liq(w200 * 1.015, 2), "kind": "sma200w"},
     {"id": "L3b", "share_of_booster": "Fallback", "trigger": f"If L2 never fires: daily close above the Dec 3 breakdown open (${lv['Dec 3 breakdown open']/1000:.1f}k)", "zone_low": r100(lv["Dec 3 breakdown open"]), "zone_high": r100(lv["Dec 3 breakdown open"] * 1.03), "leverage": 2, "liq_est": liq(lv["Dec 3 breakdown open"] * 1.015, 2), "kind": "zone"},
 ]
-dump("plan_entries", entries, "levels dataset (realized price, 200-week SMA, Fib 0.786, Dec 5 crash low and its anchored VWAP); liquidation estimate = entry x (1 - 1/leverage + 1%). Leverage capped at 2x so liquidation sits about 40-50% under entry.")
+dump("plan_entries", entries, "levels dataset (realized price, 200-week SMA, Fib 0.786, crash low and its anchored VWAP); liquidation estimate = entry x (1 - 1/leverage + 1%). Leverage capped at 2x so liquidation sits about 40-50% under entry.")
 buckets = [
     {"bucket": "Spot core", "share_pct": 50, "role": "The accumulation plan: bought in tranches, never liquidated"},
     {"bucket": "Leveraged booster", "share_pct": 35, "role": "Hyperliquid BTC perp, isolated, 2x on this bucket only, built in L1-L3, every entry with a hard stop"},

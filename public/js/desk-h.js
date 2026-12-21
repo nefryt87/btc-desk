@@ -86,16 +86,16 @@ dash.draw('vw-ladder', (el) => {
   svg.append('circle').attr('cx', x(p)).attr('cy', yLine).attr('r', 7).style('fill', 'var(--color-accent)').style('stroke', '#0a0e14').style('stroke-width', 2);
   svg.append('text').attr('x', Math.min(W - m.r - 4, Math.max(m.l + 4, x(p)))).attr('y', H - 4).attr('text-anchor', x(p) > W - 80 ? 'end' : x(p) < 80 ? 'start' : 'middle').text('Live ' + SM.usd(p)).style('fill', 'var(--color-accent)').style('font-weight', 600).style('font-size', '12px');
 });
-dash.calc('trade_live', { inputs: ['week_trades', 'live_price'], title: 'Trade ideas against the live price', description: 'For each BTC idea, the live Crypto.com price against its entry and first target. XYZ100 has no live feed on this page.', fn: (week_trades, live_price) => {
-  const p = live_price.length ? Number(live_price[0].last) : null;
+dash.calc('trade_live', { inputs: ['week_trades', 'live_price', 'live_xyz'], title: 'Trade ideas against the live price', description: 'For each BTC idea, the live Hyperliquid price against its entry and first target.', fn: (week_trades, live_price, live_xyz) => {
+  const px = {BTC: live_price.length ? Number(live_price[0].last) : null, XYZ100: live_xyz.length ? Number(live_xyz[0].a) : null};
   return week_trades.map((r) => {
     const mkt = r.market || 'BTC';
-    if (mkt !== 'BTC') return {id: r.id, distance_pct: null, state: 'Check ' + mkt + ' on Hyperliquid: ' + r.status, tone: 'wait'};
+    const p = mkt in px ? px[mkt] : null;
     if (p == null || r.side === 'Manage') return {id: r.id, distance_pct: null, state: r.status, tone: /no stop/i.test(r.status) ? 'off' : 'wait'};
     const e = Number(r.entry), t1 = Number(r.t1), long = r.side === 'Long';
     const dist = Math.round((e / p - 1) * 1000) / 10;
     let state = '', tone = 'wait';
-    if (long ? p >= t1 : p <= t1) { state = 'Price is past T1: missed it, do not chase'; tone = 'off'; }
+    if (long ? p >= t1 : p <= t1) { state = 'Do not chase: price is already past T1. Only valid on a move back to ' + SM.usd(e); tone = 'off'; }
     else if (Math.abs(dist) <= 0.4) { state = 'At the entry now: check the trigger candle'; tone = 'live'; }
     else { state = 'Waiting: entry is ' + Math.abs(dist).toFixed(1) + '% ' + (dist > 0 ? 'above' : 'below') + ' the price'; }
     return {id: r.id, distance_pct: dist, state: state, tone: tone};

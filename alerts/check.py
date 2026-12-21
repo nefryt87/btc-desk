@@ -5,12 +5,14 @@
 # Needs repo secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Without them it prints instead of sending.
 import json, os, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALERTS, STATE = os.path.join(HERE, "alerts.json"), os.path.join(HERE, "state.json")
 HL = "https://api.hyperliquid.xyz/info"
 WALLET = "0xD6c315Baff6A0dAE85fce70A001C7445a86e9028"
-CT = timezone(timedelta(hours=-6))  # US Central standard time (Nov-Mar); fine for labels
+CT = ZoneInfo("America/Chicago")
+REPO = os.environ.get("GITHUB_REPOSITORY", "nefryt87/btc-desk")
 TF_MS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 
 def hl(body):
@@ -25,9 +27,32 @@ def hl(body):
 def send(text):
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not tok or not chat:
-        print("[no Telegram secrets] would send:\n" + text); return
+        print("::warning title=Telegram not connected::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets are missing, so nothing was sent")
+        print("[no Telegram secrets] would send:\n" + text); return False
     data = urllib.parse.urlencode({"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}).encode()
     urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data), timeout=20)
+    return True
+
+def gh(path):
+    h = {"Accept": "application/vnd.github+json", "User-Agent": "btc-desk"}
+    if os.environ.get("GITHUB_TOKEN"): h["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    return json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO}/{path}", headers=h), timeout=20))
+
+iso_ms = lambda s: int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() * 1000)
+
+def last_run_ms(now):
+    """Start of the last successful check. GitHub can skip scheduled runs for hours, so each run looks back to there (48 h at most)."""
+    if os.environ.get("LOOKBACK_MIN"): return now - int(os.environ["LOOKBACK_MIN"]) * 60_000
+    try:
+        r = gh("actions/workflows/alerts.yml/runs?status=success&per_page=1")["workflow_runs"]
+        t = iso_ms(r[0]["run_started_at"]) - 5 * 60_000 if r else now - 45 * 60_000
+    except Exception as e:
+        print("last run unknown, looking back 12 h:", e); t = now - 12 * 3_600_000
+    return max(now - 48 * 3_600_000, min(t, now - 20 * 60_000))
+
+def alerts_edited_ms(now):
+    try: return iso_ms(gh("commits?path=alerts/alerts.json&per_page=1")[0]["commit"]["committer"]["date"])
+    except Exception: return now - 20 * 60_000
 
 def candles(coin, tf, start_ms, end_ms):
     return hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": tf, "startTime": start_ms, "endTime": end_ms}})
@@ -62,28 +87,41 @@ def check():
     cfg = load(ALERTS, {"alerts": []}); st = load(STATE, {"fired": {}, "nostop_warned": {}})
     before = json.dumps(st, sort_keys=True)
     now = int(time.time() * 1000)
-    # look back a bit more than the schedule interval so a late run still sees every wick; fired ids stop repeats
-    since = now - int(os.environ.get("LOOKBACK_MIN", "45")) * 60_000
-    msgs = []
+    # look back to the last successful run so a late run still sees every wick; fired ids stop repeats
+    run_since = last_run_ms(now); print("checking since", ct(run_since))
+    armed = st.setdefault("armed", {}); edited = None
+    ids = {a["id"] for a in cfg.get("alerts", [])}
+    for k in list(armed):
+        if k not in ids: del armed[k]
+    msgs, hits, warned = [], [], {}
     for a in cfg.get("alerts", []):
         if not a.get("active", True) or a["id"] in st["fired"]: continue
         coin, lvl, side = a.get("coin", "BTC"), float(a["price"]), a["when"]       # when: above | below | close_above | close_below
-        hit, how = False, ""
+        # a price move from before the alert existed must not fire it
+        if a["id"] not in armed:
+            if edited is None: edited = alerts_edited_ms(now)
+            armed[a["id"]] = edited
+        since = max(run_since, armed[a["id"]])
+        hit, how, at = False, "", now
         if side in ("above", "below"):
             ks = candles(coin, "5m", since - 300_000, now)
-            ks = [k for k in ks if k["T"] >= since]
+            ks = [k for k in ks if k["t"] >= since - 60_000 or k["T"] >= now]
             for k in ks:
-                if side == "above" and float(k["h"]) >= lvl: hit, how = True, f"traded up to {fmt(float(k['h']))} at {ct(k['t'])}"; break
-                if side == "below" and float(k["l"]) <= lvl: hit, how = True, f"traded down to {fmt(float(k['l']))} at {ct(k['t'])}"; break
+                if side == "above" and float(k["h"]) >= lvl: hit, how, at = True, f"traded up to {fmt(float(k['h']))} at {ct(k['t'])}", k["T"]; break
+                if side == "below" and float(k["l"]) <= lvl: hit, how, at = True, f"traded down to {fmt(float(k['l']))} at {ct(k['t'])}", k["T"]; break
         else:
             tf = a.get("tf", "1h"); ms = TF_MS[tf]
             ks = [k for k in candles(coin, tf, since - 2 * ms, now) if k["T"] < now and k["T"] >= since]   # candles that closed since last run
             for k in ks:
                 c = float(k["c"])
                 if (side == "close_above" and c > lvl) or (side == "close_below" and c < lvl):
-                    hit, how = True, f"{tf} candle closed at {fmt(c)} ({ct(k['T'] + 1)})"; break
+                    hit, how, at = True, f"{tf} candle closed at {fmt(c)} ({ct(k['T'] + 1)})", k["T"]; break
         if hit:
-            st["fired"][a["id"]] = now
+            hits.append(a["id"])
+            late = (now - at) / 3_600_000
+            if late >= 0.75:
+                try: how += f"\n⏱ Seen {late:.1f} h late, price now {fmt(mark(coin))}"
+                except Exception: how += f"\n⏱ Seen {late:.1f} h late"
             name = coin.replace("xyz:", "")
             label = {"above": "hit", "below": "hit", "close_above": "closed above", "close_below": "closed below"}[side]
             msgs.append(f"🔔 <b>{name} {label} {fmt(lvl)}</b>\n{how}\n{a.get('note', '')}".strip())
@@ -96,18 +134,28 @@ def check():
             if not p["stop"] and key not in seen:
                 lev = abs(p["value"]) / acc["equity"] if acc["equity"] else 0
                 msgs.append(f"⚠️ <b>No stop on {p['coin'].replace('xyz:', '')}</b>\n{'Long' if p['size'] > 0 else 'Short'} {abs(p['size'])} @ {fmt(p['entry'])}, {lev:.1f}x, uPnL {p['upnl']:+,.0f}. Liq {fmt(float(p['liq'])) if p['liq'] else 'none'}.")
-                seen[key] = now
+                warned[key] = now
         for k in list(seen):
             if k not in live: del seen[k]
     except Exception as e:
         print("account check failed:", e)
-    if json.dumps(st, sort_keys=True) != before:      # only touch the file (and the repo) when something changed
-        json.dump(st, open(STATE, "w"), indent=1)
-    if msgs: send("\n\n".join(msgs))
-    else: print("no alerts fired")
+    # an alert only counts as fired once Telegram has accepted it; a failed send is retried on the next run
+    try:
+        if msgs:
+            if send("\n\n".join(msgs)):
+                st["fired"].update({i: now for i in hits}); st["nostop_warned"].update(warned)
+        else: print("no alerts fired")
+    finally:
+        if json.dumps(st, sort_keys=True) != before:      # only touch the file (and the repo) when something changed
+            json.dump(st, open(STATE, "w"), indent=1)
+    # GitHub often skips the 6 am run: send the report from the first check after 6 am CT instead
+    c = datetime.now(CT)
+    if 6 <= c.hour < 12: daily()
 
 def daily():
     cfg = load(ALERTS, {"alerts": []}); st = load(STATE, {"fired": {}})
+    today = datetime.now(CT).strftime("%Y-%m-%d")
+    if st.get("daily") == today: print("morning report already sent"); return
     now = int(time.time() * 1000)
     lines = ["☀️ <b>Morning report</b> " + datetime.now(CT).strftime("%a %b %-d")]
     for coin in ("BTC", "xyz:XYZ100"):
@@ -140,7 +188,8 @@ def daily():
         lines.append(f"\nAccount: error {e}")
     site = os.environ.get("SITE_URL") or "https://btc-desk-lime.vercel.app"
     if site: lines.append(f"\n<a href=\"{site}\">Open the desk</a>")
-    send("\n".join(lines))
+    if send("\n".join(lines)):
+        st["daily"] = today; json.dump(st, open(STATE, "w"), indent=1)
 
 if __name__ == "__main__":
     if "--daily" in sys.argv: daily()

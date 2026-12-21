@@ -10,12 +10,13 @@ dash.calc('tech_live', { inputs: ['vwap_1d', 'vwap_4h', 'live_price'], title: 'L
   const p = live_price.length ? Number(live_price[0].last) : c[c.length - 1];
   return [{ema10d: Math.round(ema), rsi14d: Math.round(rsi * 10) / 10, range_high: Math.round(d3.max(wk, (r) => Number(r.high))), range_low: Math.round(d3.min(wk, (r) => Number(r.low))), price: Math.round(p)}];
 } });
-dash.calc('auto_plan', { inputs: ['tech_live', 'vwaps', 'liq_now', 'confluence_days', 'events'], title: 'Auto trade ideas from live levels', description: 'Four if-then setups rebuilt on every load from the 7-day range, the VWAPs and the liquidation bands, sized at the risk you set, each matched to the next day the seasonal calendar favors.', fn: (tech_live, vwaps, liq_now, confluence_days, events) => {
+dash.calc('auto_plan', { inputs: ['tech_live', 'vwaps', 'liq_now', 'confluence_days', 'events'], title: 'Auto trade ideas from live levels', description: 'Four if-then setups rebuilt on every load from the 7-day range, the VWAPs and the liquidation bands, sized at the risk you set, each matched to the next day the seasonal calendar favors.', fn: (tech_live, vwaps, liq_all, confluence_days, events) => {
   if (!tech_live.length) return [];
+  const liq_now = liq_all.filter((r) => !r.stale);   // week-old liquidation bands are gone from the book
   const t = tech_live[0], p = t.price, hi = t.range_high, lo = t.range_low;
   const risk = Number((dash.params() || {}).risk) || 95;
   const r100 = (v) => Math.round(v / 100) * 100;
-  const lv = vwaps.map((r) => ({px: Number(r.level), name: r.label + ' VWAP'})).concat(liq_now.map((r) => ({px: r.price, name: (r.kind === 'short' ? 'short' : 'long') + ' liquidations $' + r.usd_m + 'M', kind: r.kind, m: r.usd_m})));
+  const lv = vwaps.map((r) => ({px: Number(r.level), name: r.label + ' VWAP'})).concat(liq_now.map((r) => ({px: r.price, name: (r.kind === 'short' ? 'short' : 'long') + ' liquidations $' + r.usd_m + 'M', kind: r.kind, m: r.usd_m}))).concat([{px: lo, name: '7-day low'}, {px: hi, name: '7-day high'}]);
   const below = lv.filter((x) => x.px < p * 0.998).sort((a, b) => b.px - a.px), above = lv.filter((x) => x.px > p * 1.002).sort((a, b) => a.px - b.px);
   const today = new Date().toISOString().slice(0, 10);
   const days = confluence_days.filter((r) => r.date >= today).slice(0, 7);
@@ -27,6 +28,7 @@ dash.calc('auto_plan', { inputs: ['tech_live', 'vwaps', 'liq_now', 'confluence_d
   const add = (id, side, setup, trigger, entry, stop, t1, t2, best, live) => {
     entry = r100(entry); stop = r100(stop); t1 = r100(t1); t2 = r100(t2);
     const rk = Math.abs(entry - stop); if (!rk) return;
+    if (Math.abs(t1 - entry) > Math.abs(t2 - entry)) [t1, t2] = [t2, t1];   // nearest target first
     const dist = (entry / p - 1) * 100;
     const status = live ? (Math.abs(dist) <= 0.35 ? 'At the entry now: check the 1h candle' : 'Waiting: entry ' + Math.abs(dist).toFixed(1) + '% ' + (dist > 0 ? 'above' : 'below')) : 'Wait for the 4h close';
     out.push({id: id, side: side, setup: setup, trigger: trigger, entry: entry, stop: stop, t1: t1, t2: t2, rr_t1: Math.round(Math.abs(t1 - entry) / rk * 10) / 10, rr_t2: Math.round(Math.abs(t2 - entry) / rk * 10) / 10, size_btc: Math.round(risk / rk * 1000) / 1000, risk_usd: Math.round(risk), best: best + ev, status: status});

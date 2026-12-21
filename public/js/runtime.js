@@ -22,9 +22,9 @@
   // ---------- Hyperliquid -> Crypto.com-shaped answers (what the page's loaders read) ----------
   const post = (body) => fetch(HL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then((r) => { if (!r.ok) throw new Error('Hyperliquid ' + r.status); return r.json(); });
   const IV = {'15m': ['15m', 15 * 60e3], '1h': ['1h', 3600e3], '4h': ['4h', 4 * 3600e3], '1D': ['1d', 86400e3], '7D': ['1w', 7 * 86400e3]};
-  async function candles(tf, n) {
+  async function candles(tf, n, coin) {
     const [iv, ms] = IV[tf]; const now = Date.now();
-    const k = await post({type: 'candleSnapshot', req: {coin: 'BTC', interval: iv, startTime: now - ms * (n || 300), endTime: now}});
+    const k = await post({type: 'candleSnapshot', req: {coin: coin || 'BTC', interval: iv, startTime: now - ms * (n || 300), endTime: now}});
     return k.map((c) => ({t: c.t, o: +c.o, h: +c.h, l: +c.l, c: +c.c, v: +c.v}));
   }
   async function callAnswer(call) {
@@ -33,11 +33,12 @@
       return JSON.stringify({data: rows.map((r) => Object.assign({timestamp: r.t}, r))});
     }
     if (call.tool === 'get_ticker') {
-      const [meta, ctx] = await post({type: 'metaAndAssetCtxs'});
-      const i = meta.universe.findIndex((u) => u.name === 'BTC'); const c = ctx[i];
-      const h1 = await candles('1h', 25);
+      const coin = call.args.coin || 'BTC';
+      const [meta, ctx] = await post({type: 'metaAndAssetCtxs', dex: coin.includes(':') ? coin.split(':')[0] : ''});
+      const i = meta.universe.findIndex((u) => u.name === coin); const c = ctx[i];
+      const h1 = await candles('1h', 25, coin);
       const last = +c.markPx, prev = h1.length ? h1[0].o : +c.prevDayPx;   // price 24 hours ago
-      return JSON.stringify({data: [{i: 'BTC_USD', a: last, h: Math.max(...h1.map((r) => r.h), last), l: Math.min(...h1.map((r) => r.l), last), c: last / prev - 1, t: Date.now()}]});
+      return JSON.stringify({data: [{i: call.args.instrument_name, a: last, h: Math.max(...h1.map((r) => r.h), last), l: Math.min(...h1.map((r) => r.l), last), c: last / prev - 1, t: Date.now()}]});
     }
     throw new Error('Unknown live call ' + call.tool);
   }
@@ -60,6 +61,8 @@
         const doc = LS('doc:' + src.path); rows = doc ? [doc] : [];
       } else if (src.kind === 'account') {
         rows = await account();
+        // 1% of live equity is the default risk until a figure is typed in
+        if (!(LS('params') || {}).risk && rows[0] && rows[0].value > 0) params = Object.assign({}, params, {risk: Math.round(rows[0].value * 0.01)});
       }
       state[id] = {status: 'ok', data: rows, message: '', meta, columns: rows && rows[0] ? Object.keys(rows[0]) : [], refreshing: false, truncated: false};
     } catch (e) {
@@ -163,6 +166,26 @@
     window.__DEFAULT_PARAMS__ = defaults || {};
     params = Object.assign({}, defaults || {}, LS('params') || {});
   };
+  // how old the twice-daily data is, and a reload when a newer build is out
+  function stamp() {
+    const el = document.getElementById('site-stamp'); if (!el) return;
+    const h = (Date.now() - Date.parse(el.getAttribute('data-built'))) / 3600e3;
+    const at = new Date(el.getAttribute('data-built')).toLocaleString('en-US', {timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+    el.classList.toggle('stale', h > 14);
+    el.textContent = (h > 14 ? '⚠ Daily data is ' + Math.round(h) + ' h old (built ' : 'Daily data built ' + (h < 1 ? 'under an hour' : Math.round(h) + ' h') + ' ago (') + at + ' CT) · prices, VWAPs and account are live';
+  }
+  async function newer() {
+    stamp();
+    if (document.hidden || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) return;
+    try {
+      const v = (await fetch('data/version.json', {cache: 'no-store'}).then((r) => r.json())).version;
+      // reload once per build, so a cached page can never loop
+      if (v && v > window.__DATA_VERSION__ && LS('reloaded') !== v) { LS('reloaded', v); location.reload(); }
+    } catch (e) {}
+  }
+  document.addEventListener('DOMContentLoaded', stamp);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) newer(); });
+  setInterval(newer, 10 * 60e3);
   window.addEventListener('resize', () => schedule());
   // live sources refresh every 60 s while the tab is visible
   setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (sources[id].kind === 'call' || sources[id].kind === 'account') { if (state[id]) load(id); } }); }, 60e3);

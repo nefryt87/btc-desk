@@ -211,7 +211,7 @@ dump("technicals", tech, CMI + "; Bitstamp BTC/USD daily OHLCV (Bitstamp API) fo
 
 vp = {}
 for d in bd:
-    if d.year != 2026: continue
+    if d.year < 2026: continue
     x = O[d]; lo, hi = x["l"], x["h"]
     b0, b1 = int(lo // 2000), int(hi // 2000)
     n = b1 - b0 + 1
@@ -252,13 +252,13 @@ dump("macro", macro, "Hyperliquid candleSnapshot BTC and xyz:XYZ100 (1d), metaAn
 fibA, fibB = P[bottoms[2]], ath
 fibs = {f"Fib {r} of {fibA/1000:.1f}k-{fibB/1000:.0f}k": fibB - r * (fibB - fibA) for r in (0.382, 0.5, 0.618, 0.705, 0.786)}
 L = []
-def add(name, px, cat): L.append({"level": name, "price": round(px), "category": cat})
+def add(name, px, cat, slug=None): L.append({"level": name, "price": round(px), "category": cat, "slug": slug})   # slug: fixed name for the plan scripts, since labels carry dates that move
 for k, v in fibs.items(): add(k, v, "Fibonacci")
 t = {x["slug"]: x["value"] for x in tech}
 for s, nm in [("ema20d", "Daily EMA 20"), ("ema50d", "Daily EMA 50"), ("ema200d", "Daily EMA 200"), ("ema50w", "Weekly EMA 50"), ("ema100w", "Weekly EMA 100"), ("ema200w", "Weekly EMA 200")]:
     add(nm, t[s], "Moving average")
 add("200-week SMA", w200n, "Moving average"); add("200-day SMA", s200, "Moving average")
-add("Anchored VWAP from ATH", t["avwap_ath"], "VWAP"); add(f"Anchored VWAP from {cyc_low:%b %-d} low", t["avwap_low"], "VWAP")
+add("Anchored VWAP from ATH", t["avwap_ath"], "VWAP"); add(f"Anchored VWAP from {cyc_low:%b %-d} low", t["avwap_low"], "VWAP", "avwap_low")
 add("Realized price (MVRV 1)", real_now, "On-chain"); add(f"Realized price x {max(mv_lows):.2f} (shallowest prior bear MVRV low)", real_now * max(mv_lows), "On-chain")
 add("Drawdown-trend bottom", pkp * (1 + proj_dd_mid / 100), "Cycle"); add("Repeat of 2022 drawdown", pkp * (1 + dd[2] / 100), "Cycle")
 # swing levels of the post-crash range (Bitstamp daily)
@@ -272,7 +272,8 @@ k, v = hi_in(date(2026, 12, 11), date(2026, 12, 13)); sw.append((f"{k:%b %-d} hi
 k, v = lo_in(date(2026, 12, 14), max(bd)); sw.append((f"{k:%b %-d} low", v))
 k, v = hi_in(date(2026, 12, 16), max(bd)); sw.append((f"{k:%b %-d} high", v))
 sw.append(("Jun 30 2026 low close", O[date(2026, 6, 30)]["c"]))
-for nm, px in sw: add(nm, px, "Swing level")
+sw_slug = {0: "crash_low", 5: "range_low"}
+for i, (nm, px) in enumerate(sw): add(nm, px, "Swing level", sw_slug.get(i))
 top = max(vprof, key=lambda r: r["usd_volume_m"])
 add("2026 volume-profile peak", (top["bin_low"] + top["bin_high"]) / 2, "Volume profile")
 L.sort(key=lambda r: r["price"])
@@ -323,7 +324,16 @@ dump("backtest", bt, CMI, [{"label": "Method", "value": "For each bear (peak to 
 # ---------- scorecard ----------
 pd = cyc[3]["days_since_peak"]
 mo = {r["key"]: r["ret"] for r in mon}
-nov = mo.get(f"{LAST.year}-11"); decm = mo.get(f"{LAST.year}-12")
+MN = "January February March April May June July August September October November December".split()
+prev_end = LAST.replace(day=1) - timedelta(1)
+m_now, m_prev = mo.get(f"{LAST:%Y-%m}"), mo.get(f"{prev_end:%Y-%m}")
+seas = f"{MN[LAST.month - 1]} {m_now:+.1f}% so far after a {m_prev:+.1f}% {MN[prev_end.month - 1]}"
+cs = {(12, True): 0, (12, False): 1, (1, True): 2, (1, False): 3}.get((LAST.month, m_prev < 0))   # the base rate that fits this month
+if cs is not None: seas += f"; {cd[cs]['condition']}: {cd[cs]['green']}/{cd[cs]['cases']} green, median {cd[cs]['median']:+.1f}%"
+try:   # the next seven days of the seasonal calendar set the signal
+    wk_days = [r for r in json.load(open(f"{OUT}/confluence_days.json"))["rows"] if LAST < D(r["date"]) <= LAST + timedelta(7)]
+except Exception: wk_days = []
+wk_pts = sum(r["season_points"] for r in wk_days) if wk_days else None
 below = [x["indicator"] for x in tech if x["kind"] == "level" and x["slug"].startswith("ema") and P[LAST] < x["value"]]
 emas = [x for x in tech if x["slug"].startswith("ema")]
 f7 = macro[-1]["value"]; mvr = MV[LAST]
@@ -333,8 +343,9 @@ sc = [
     {"factor": "Cycle depth", "slug": "depth", "reading": f"{cyc[3]['drawdown_so_far_pct']}% max close drawdown; trend projects {proj_dd_mid:.0f}%",
      "signal": "Bearish" if cyc[3]["drawdown_so_far_pct"] > proj_dd_mid + 5 else "Neutral",
      "why": "Shallower than the projected depth: room to fall" if cyc[3]["drawdown_so_far_pct"] > proj_dd_mid + 5 else "Within 5 points of the projected depth"},
-    {"factor": "Seasonality", "slug": "season", "reading": f"December {decm:+.1f}% so far after a {nov:+.1f}% November; Dec after a red Nov: {cd[0]['green']}/{cd[0]['cases']} green, median {cd[0]['median']:+.1f}%",
-     "signal": "Bearish", "why": "Red Novembers were followed by red Decembers; Jan 1-7 and Feb 1-14 are the strong windows ahead"},
+    {"factor": "Seasonality", "slug": "season", "reading": seas,
+     "signal": "Neutral" if wk_pts is None or abs(wk_pts) < 3 else ("Bullish" if wk_pts > 0 else "Bearish"),
+     "why": "The seasonal calendar has no days left: extend it" if wk_pts is None else f"The next seven days score {wk_pts:+d} on the seasonal calendar"},
     {"factor": "Valuation", "slug": "valuation", "reading": f"MVRV {mvr:.2f}, Mayer {P[LAST]/s200:.2f}, price {pct(w200n, P[LAST]):+.0f}% vs 200W SMA",
      "signal": "Bullish" if mvr < 1 else "Neutral",
      "why": f"MVRV under 1 (price below the average cost basis), where past bears ended; prior lows reached {min(mv_lows):.2f}-{max(mv_lows):.2f}" if mvr < 1 else "Below the 200W SMA (cheap), but MVRV still above 1, where past bears ended"},

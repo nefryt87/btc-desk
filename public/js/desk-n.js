@@ -81,7 +81,7 @@ dash.calc('setups_live', {
       const met = conds.filter((c) => c.ok).length, reqOk = conds.filter((c) => c.req).every((c) => c.ok);
       const risk = Math.abs(entry - stop);
       return {id: id, side: side, setup: name, entry: r100(entry), stop: r100(stop), t1: r100(t1), t2: r100(t2), rr_t1: Math.round(Math.abs(t1 - entry) / risk * 10) / 10, rr_t2: Math.round(Math.abs(t2 - entry) / risk * 10) / 10,
-        met: met, total: conds.length, need: need, ready: reqOk && met >= need, checks: conds.map((c) => (c.ok ? '1' : '0') + (c.req ? '!' : '') + c.text).join('|'), dist_pct: Math.round((entry / p - 1) * 1000) / 10};
+        met: met, total: conds.length, need: need, armed: reqOk && met >= need, ready: reqOk && met >= need && Math.abs(entry / p - 1) <= 0.005, checks: conds.map((c) => (c.ok ? '1' : '0') + (c.req ? '!' : '') + c.text).join('|'), dist_pct: Math.round((entry / p - 1) * 1000) / 10};
     };
     const d = T('D'), h4 = T('4h'), h1 = T('1h'), m15 = T('15m');
     const out = [
@@ -97,7 +97,7 @@ dash.calc('setups_live', {
         {ok: h1.trend === 'Up', text: '1h trend up'},
         {ok: V('weekly') != null && p > V('weekly'), text: 'Price above the weekly VWAP'},
         {ok: h4.divergence !== 'Bearish', text: 'No bearish divergence on 4h'}]),
-      mk('S1', 'Short', 'Failed bounce into VWAP or range high', res * 0.997, res * 1.015, Math.max(...below.filter((x) => x < res * 0.985).concat([(lo + hi) / 2 < res * 0.985 ? (lo + hi) / 2 : lo])), lo, 3, [
+      mk('S1', 'Short', 'Failed bounce into VWAP or range high', res * 0.997, res * 1.015, Math.max(...below.filter((x) => x < res * 0.985).concat([(lo + hi) / 2 < res * 0.985 ? (lo + hi) / 2 : (res + lo) / 2])), lo, 3, [
         {req: true, ok: p >= res * 0.985 && p <= res * 1.002, text: 'Price within 1.5% under resistance ($' + r100(res).toLocaleString('en-US') + ')'},
         {ok: m15.trend === 'Down', text: '15m trend down (the rejection)'},
         {ok: h1.divergence === 'Bearish' || h4.divergence === 'Bearish', text: 'Bearish RSI divergence on 1h or 4h'},
@@ -110,7 +110,7 @@ dash.calc('setups_live', {
         {ok: below.length === 0, text: 'Price under every VWAP'},
         {ok: h4.divergence !== 'Bullish', text: 'No bullish divergence on 4h'}])
     ];
-    out.push({id: 'range', side: '', setup: '7-day range', entry: r100(lo), stop: r100(hi), t1: 0, t2: 0, rr_t1: 0, rr_t2: 0, met: 0, total: 0, need: 0, ready: false, checks: '', dist_pct: Math.round(((p - lo) / (hi - lo)) * 1000) / 10});
+    out.push({id: 'range', side: '', setup: '7-day range', entry: r100(lo), stop: r100(hi), t1: 0, t2: 0, rr_t1: 0, rr_t2: 0, met: 0, total: 0, need: 0, armed: false, ready: false, checks: '', dist_pct: Math.round(((p - lo) / (hi - lo)) * 1000) / 10});
     return out;
   }
 });
@@ -144,13 +144,13 @@ dash.draw('td-tf', (el) => {
 dash.draw('td-setups', (el) => {
   const s = dash.data('setups_live'); el.replaceChildren();
   if (s.status !== 'ok' || !s.data) { el.textContent = s.status === 'error' ? 'The live setups could not be built.' : '—'; return; }
-  const list = s.data.filter((x) => x.id !== 'range').sort((a, b) => (b.ready - a.ready) || (b.met / b.need - a.met / a.need));
+  const list = s.data.filter((x) => x.id !== 'range').sort((a, b) => (b.ready - a.ready) || (b.armed - a.armed) || (b.met / b.need - a.met / a.need));
   if (!list.length) { el.textContent = 'Waiting for live candles.'; return; }
   list.forEach((r) => {
     const card = td('div', 'td-card ' + (r.side === 'Long' ? 'long' : 'short') + (r.ready ? ' ready' : ''));
     const head = td('div', 'td-chead');
     head.append(td('span', 'dk-pill ' + (r.side === 'Long' ? 'pos' : 'neg'), r.id + ' · ' + r.side), td('span', 'td-cname', r.setup));
-    const st = td('span', 'td-cstat ' + (r.ready ? 'pos' : 'neu'), r.ready ? 'READY' : r.met + ' / ' + r.total + ' met · need ' + r.need);
+    const st = td('span', 'td-cstat ' + (r.ready ? 'pos' : 'neu'), r.ready ? 'READY' : r.armed ? 'ARMED · wait for ' + SM.usd(r.entry) : r.met + ' / ' + r.total + ' met · need ' + r.need);
     st.setAttribute('data-source', 'setups_live'); st.setAttribute('data-field', 'met'); st.setAttribute('data-where', 'id=' + r.id);
     head.appendChild(st); card.appendChild(head);
     const lv = td('div', 'td-levels');
@@ -193,5 +193,5 @@ dash.draw('t-bal-sub', (el) => {
   const d = dash.data('balanced_price'), lp = dash.data('live_price');
   if (d.status !== 'ok' || !d.data.length) { el.textContent = '—'; return; }
   const b = d.data[0]; const p = lp.status === 'ok' && lp.data.length ? lp.data[0].last : null;
-  el.textContent = (p ? 'Price ' + SM.pct((p / b.balanced_price - 1) * 100) + '% above · ' : '') + b.source + ', ' + SM.fmtDay(SM.parse(b.date));
+  el.textContent = (p ? 'Price ' + SM.pct((p / b.balanced_price - 1) * 100) + '% above · ' : '') + b.source + ', ' + SM.fmtDay(SM.parse(b.date)) + ((n) => (n > 7 ? ' (' + n + ' days old)' : ''))(Math.floor((Date.now() - Date.parse(b.date)) / 864e5));
 });

@@ -5,8 +5,8 @@ A static website (Vercel) plus two GitHub Actions jobs. No server, no database, 
 | Part | Where it runs | How often |
 |---|---|---|
 | Dashboard page | Vercel, `public/` | Live price, VWAPs, timeframe trends and your account load in the browser from Hyperliquid every minute |
-| Data refresh | GitHub Actions, `pipeline/run.sh` | 5:07 am and 5:07 pm CT. Rebuilds the cycle, valuation, levels, seasonal and macro data, commits it, and Vercel redeploys |
-| Alert bot | GitHub Actions, `alerts/check.py` | Every 15 min: messages you on Telegram only when a level is hit (silent otherwise). 6 am CT: morning report |
+| Data refresh | GitHub Actions, `pipeline/run.sh` | Up to four times a day (about 5 am, 11 am, 5 pm and midnight CT). Rebuilds the cycle, valuation, levels, seasonal and macro data, commits it, and Vercel redeploys |
+| Alert bot | GitHub Actions, `alerts/check.py` | Scheduled every 15 min, but GitHub can skip runs for hours. Each run looks back to the last good one, so a hit is never lost, only late. Silent unless a level is hit. 6 am CT: morning report |
 
 ## One-time setup (about 10 minutes)
 

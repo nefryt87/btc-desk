@@ -1,11 +1,13 @@
 dash.calc('liq_now', { inputs: ['liq_saved', 'liq_levels', 'live_price'], title: 'Liquidation levels in use', description: 'The levels last pasted from CoinGlass on this page if there are any, otherwise the Dec 1 snapshot, with distance from the live price.', fn: (liq_saved, liq_levels, live_price) => {
   const p = live_price.length ? Number(live_price[0].last) : null;
   let rows = [];
+  const age = (t) => (Date.now() - Date.parse(t)) / 864e5;
   const doc = liq_saved.length ? liq_saved[0] : null;
   if (doc && doc.rows) { try { rows = typeof doc.rows === 'string' ? JSON.parse(doc.rows) : doc.rows; } catch (e) { rows = []; } }
-  const from = rows.length ? 'pasted ' + (doc.captured_at || '') : 'snapshot Dec 1, 12:53 pm CT';
+  const days = age(rows.length ? doc.saved_at : '2026-12-01T18:53:00Z'), stale = !(days <= 3);
+  const from = (rows.length ? 'pasted ' + (doc.captured_at || '') : 'snapshot Dec 1, 12:53 pm CT') + (stale ? ', ' + (days ? Math.floor(days) + ' days old: ' : '') + 'too old to use, left out of the auto plan' : '');
   if (!rows.length) rows = liq_levels;
-  return rows.map((r) => ({price: Math.round(Number(r.price)), kind: r.kind, usd_m: Number(r.usd_m), side: r.kind === 'short' ? 'Short liquidations (above)' : 'Long liquidations (below)', distance_pct: p == null ? Number(r.distance_pct) : Math.round((Number(r.price) / p - 1) * 1000) / 10, from: from}));
+  return rows.map((r) => ({price: Math.round(Number(r.price)), kind: r.kind, usd_m: Number(r.usd_m), side: r.kind === 'short' ? 'Short liquidations (above)' : 'Long liquidations (below)', distance_pct: p == null ? Number(r.distance_pct) : Math.round((Number(r.price) / p - 1) * 1000) / 10, from: from, stale: stale}));
 } });
 dash.calc('liq_totals', { inputs: ['liq_now'], title: 'Liquidation totals by side', description: 'Sum of the listed short clusters and long clusters, in $M.', fn: (liq_now) => [{shorts_m: Math.round(liq_now.filter((r) => r.kind === 'short').reduce((s, r) => s + r.usd_m, 0) * 10) / 10, longs_m: Math.round(liq_now.filter((r) => r.kind === 'long').reduce((s, r) => s + r.usd_m, 0) * 10) / 10}] });
 const liqT = () => { const d = dash.data('liq_totals'); return d.status === 'ok' && d.data && d.data.length ? d.data[0] : null; };

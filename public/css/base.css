@@ -26,3 +26,5 @@ a { color: #6aa8ff; }
   #dash-root .dk-nav::-webkit-scrollbar { display: none; }
   #dash-root .dk-nav a { flex: none; }
 }
+
+.site-stamp.stale { color: #ffb454; font-weight: 600; }

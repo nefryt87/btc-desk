@@ -7,7 +7,7 @@ RAW=raw; WORK=work; OUT=out
 rm -rf "$WORK" "$OUT"; mkdir -p "$RAW" "$WORK" "$OUT"
 cp static/*.json "$OUT"/                     # last published data is the fallback for every dataset
 
-step() { local name="$1"; shift; echo "== $name"; if "$@"; then echo "ok: $name"; else echo "FAILED: $name (keeping last good data)"; fi; }
+step() { local name="$1"; shift; echo "== $name"; if "$@"; then echo "ok: $name"; else echo "FAILED: $name (keeping last good data)"; echo "::warning title=Data step failed::$name failed, the site keeps its last good data"; fi; }
 
 step fetch       python3 -I fetch_all.py "$RAW" || true
 step events      python3 -I events.py "$WORK"

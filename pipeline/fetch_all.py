@@ -60,7 +60,7 @@ json.dump(H, open(R + "/hl.json", "w")); print("hyperliquid", len(H["btc_1d"]), 
 
 # YTD board: daily candles from Dec 20 of last year
 y = date.today().year - 1   # YTD needs closes from just before Jan 1
-s = int((date(y, 12, 20) - date(1970, 1, 1)).total_seconds() * 1000)
+s = min(int((date(y, 12, 20) - date(1970, 1, 1)).total_seconds() * 1000), now - 125 * 86400000)   # and 90+ days for the correlations
 ytd = {}
 for coin in ["BTC", "ETH", "SOL", "HYPE", "xyz:XYZ100", "xyz:GOLD", "xyz:SILVER", "xyz:CL", "xyz:NVDA", "xyz:AAPL", "xyz:TSLA", "xyz:MSTR", "xyz:COIN"]:
     try: ytd[coin] = hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1d", "startTime": s, "endTime": now}})
@@ -79,3 +79,19 @@ for sid, fn, since in (("NASDAQ100", "ndx.csv", "2012-01-01"), ("SP500", "spx.cs
         open(R + "/" + fn, "wb").write(body); print("fred", sid, body.count(b"\n"), "rows")
     except Exception as e:
         print("WARNING: FRED", sid, "failed, keeping the previous", fn, "-", e)
+
+# FRED drops out for days at a time: top the index files up with Yahoo's finished daily closes
+from datetime import datetime, timezone, timedelta
+def top_up(fn, sym):
+    p = R + "/" + fn; body = open(p).read().rstrip("\n"); last = body.splitlines()[-1].split(",")[0]
+    r = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d", tries=2))["chart"]["result"][0]
+    off = r["meta"]["gmtoffset"]; nowl = datetime.now(timezone.utc) + timedelta(seconds=off); add = []
+    for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
+        d = datetime.fromtimestamp(t + off, timezone.utc).date()
+        if c is None or d.isoformat() <= last or (d == nowl.date() and nowl.hour < 17): continue   # skip a session still trading
+        add.append(f"{d},{c:.2f}")
+    if add: open(p, "w").write("\n".join([body] + add) + "\n")
+    print("yahoo top-up", fn, len(add), "days, now to", (add or [last])[-1][:10])
+for fn, sym in (("ndx.csv", "%5ENDX"), ("spx.csv", "%5EGSPC")):
+    try: top_up(fn, sym)
+    except Exception as e: print(f"::warning title=Index feed::{fn} has no fresh source: {e}")

@@ -4,6 +4,7 @@
   "framework": null,
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- public",
   "headers": [
-    { "source": "/data/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }
+    { "source": "/data/(version.json|manifest.js)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] },
+    { "source": "/data/((?!version|manifest).*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }
   ]
 }
