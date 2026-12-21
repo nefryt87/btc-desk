@@ -19,3 +19,10 @@ a { color: #6aa8ff; }
 .acct-pos { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 8px 0; border-top: 1px solid #2e3845; font-size: 14px; color: #dde3ea; font-variant-numeric: tabular-nums; }
 .acct-ord { font-size: 13.5px; color: #c3cbd5; padding: 3px 0; }
 .pos { color: #4ccf9c; } .neg { color: #ff6f7b; }
+
+/* phone: keep the section links on one swipeable row so the sticky bar doesn't cover the screen */
+@media (max-width: 700px) {
+  #dash-root .dk-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 8px 0; }
+  #dash-root .dk-nav::-webkit-scrollbar { display: none; }
+  #dash-root .dk-nav a { flex: none; }
+}

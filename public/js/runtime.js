@@ -110,6 +110,9 @@
       if (el.closest('thead') || el.tagName === 'TH') return;
       const rowSel = el.getAttribute('data-row'), where = el.getAttribute('data-where');
       if (rowSel == null && where == null) return;
+      // page scripts tag their own drawn elements with data-source/field too: only fill empty placeholders
+      const cur = el.textContent.trim(); if (cur && cur !== '—' && !el.hasAttribute('data-auto')) return;
+      el.setAttribute('data-auto', '');
       const d = dash.data(el.getAttribute('data-source'));
       if (d.status !== 'ok' || !Array.isArray(d.data)) { el.textContent = '—'; return; }
       const r = where != null ? d.data.find((x) => whereMatch(x, where)) : d.data[+rowSel];
