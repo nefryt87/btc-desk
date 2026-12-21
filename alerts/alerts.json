@@ -1,9 +1,12 @@
 {
   "_help": "when: above | below (any touch, wicks count) | close_above | close_below (a candle of tf closes past the level; tf: 15m, 1h, 4h, 1d). Each alert fires once; to re-arm one, give it a new id. coin: BTC, ETH, SOL or xyz:XYZ100 (Nasdaq). Set active to false to pause one.",
   "alerts": [
-    {"id": "btc-45650-close-below-1221", "coin": "BTC", "when": "close_below", "tf": "1h", "price": 45650, "note": "Lost Sunday's 45,681 low and the 0.5 fib: breakdown short on a retest, stop above 46,100. Targets 45,390 (weekly VWAP), 45,200.", "active": true},
-    {"id": "btc-45200-fib-1221", "coin": "BTC", "when": "below", "price": 45200, "note": "0.618 fib of the Fri-Sat rise: cover shorts, watch for a sweep-and-reclaim long.", "active": true},
-    {"id": "btc-46950-close-above-1221", "coin": "BTC", "when": "close_above", "tf": "1h", "price": 46950, "note": "Back above the 0.618 of Sunday's drop: bears lose it, next 47,405 then 47,789.", "active": true},
-    {"id": "btc-48200-resistance", "coin": "BTC", "when": "above", "price": 48200, "note": "Main swing-short zone 48,200-48,700 (0.618 + Dec 13 high). Stop 49,100.", "active": true}
+    {"id": "s1-46250-1221", "coin": "BTC", "when": "above", "price": 46250, "note": "S1 zone 46,250-46,550: short a 1h rejection. Entry 46,450, stop 46,950, 0.22 BTC. T1 45,650.", "active": true},
+    {"id": "s1-kill-46950-1221", "coin": "BTC", "when": "close_above", "tf": "1h", "price": 46950, "note": "S1 is off (1h closed over the 0.618 of Sunday's drop). Next short zone S3 at 47,800-48,700.", "active": true},
+    {"id": "s2-45600-1221", "coin": "BTC", "when": "close_below", "tf": "1h", "price": 45600, "note": "S2: 1h closed under Sunday's low. Short the retest ~45,550, stop 46,100, 0.20 BTC. T1 44,600, T2 43,900.", "active": true},
+    {"id": "s3-47800-1221", "coin": "BTC", "when": "above", "price": 47800, "note": "S3 zone 47,800-48,700: short a 1h rejection. Entry 48,300, stop 49,100, 0.14 BTC. Best Dec 23-31.", "active": true},
+    {"id": "l1-44600-1221", "coin": "BTC", "when": "below", "price": 44600, "note": "L1 zone 43,800-44,600: wait for a 4h reclaim of 44,600, then long 44,400, stop 43,500, 0.12 BTC. Best Dec 31-Jan 4.", "active": true},
+    {"id": "n1-27950-1221", "coin": "xyz:XYZ100", "when": "close_above", "tf": "4h", "price": 27950, "note": "N1: Nasdaq 4h closed over the December high. Long the retest ~27,980, stop 27,680, 0.37 units.", "active": true},
+    {"id": "n2-27500-1221", "coin": "xyz:XYZ100", "when": "below", "price": 27500, "note": "N2 zone 27,430-27,500: long if the 1h holds. Entry 27,480, stop 27,250, 0.49 units.", "active": true}
   ]
 }
