@@ -1,11 +1,9 @@
 {
   "_help": "when: above | below (any touch, wicks count) | close_above | close_below (a candle of tf closes past the level; tf: 15m, 1h, 4h, 1d). Each alert fires once; to re-arm one, give it a new id. coin: BTC, ETH, SOL or xyz:XYZ100 (Nasdaq). Set active to false to pause one.",
   "alerts": [
-    {"id": "btc-46850-close-above", "coin": "BTC", "when": "close_above", "tf": "1h", "price": 46850, "note": "Short idea is wrong: 1h closed above the 0.618 of Sunday's drop. Next short level 47,789.", "active": true},
-    {"id": "btc-47000-stop-level", "coin": "BTC", "when": "above", "price": 47000, "note": "Planned stop for the 46.6k short.", "active": true},
-    {"id": "btc-45950-t1", "coin": "BTC", "when": "below", "price": 45950, "note": "Short target 1: take a third off, stop to breakeven.", "active": true},
-    {"id": "btc-45640-t2", "coin": "BTC", "when": "below", "price": 45640, "note": "Short target 2 (0.5 fib of the Fri-Sat rise). Next 45,340 weekly VWAP.", "active": true},
-    {"id": "btc-45930-close-below", "coin": "BTC", "when": "close_below", "tf": "1h", "price": 45930, "note": "Breakdown confirmed: 1h closed under Sunday's low. Add on a retest of 45,930-46,000, stop 46,350.", "active": true},
+    {"id": "btc-45650-close-below-1221", "coin": "BTC", "when": "close_below", "tf": "1h", "price": 45650, "note": "Lost Sunday's 45,681 low and the 0.5 fib: breakdown short on a retest, stop above 46,100. Targets 45,390 (weekly VWAP), 45,200.", "active": true},
+    {"id": "btc-45200-fib-1221", "coin": "BTC", "when": "below", "price": 45200, "note": "0.618 fib of the Fri-Sat rise: cover shorts, watch for a sweep-and-reclaim long.", "active": true},
+    {"id": "btc-46950-close-above-1221", "coin": "BTC", "when": "close_above", "tf": "1h", "price": 46950, "note": "Back above the 0.618 of Sunday's drop: bears lose it, next 47,405 then 47,789.", "active": true},
     {"id": "btc-48200-resistance", "coin": "BTC", "when": "above", "price": 48200, "note": "Main swing-short zone 48,200-48,700 (0.618 + Dec 13 high). Stop 49,100.", "active": true}
   ]
 }

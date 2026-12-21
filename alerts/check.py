@@ -63,7 +63,7 @@ def check():
     before = json.dumps(st, sort_keys=True)
     now = int(time.time() * 1000)
     # look back a bit more than the schedule interval so a late run still sees every wick; fired ids stop repeats
-    since = now - int(os.environ.get("LOOKBACK_MIN", "75")) * 60_000
+    since = now - int(os.environ.get("LOOKBACK_MIN", "45")) * 60_000
     msgs = []
     for a in cfg.get("alerts", []):
         if not a.get("active", True) or a["id"] in st["fired"]: continue

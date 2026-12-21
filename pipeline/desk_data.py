@@ -20,7 +20,8 @@ for r in bs:
     O[D(r[1])] = dict(o=float(r[3]), h=float(r[4]), l=float(r[5]), c=float(r[6]), v=float(r[8]))
 hl = json.load(open(HL))
 dx = [(D(r[0]), float(r[1])) for r in list(csv.reader(open(DX)))[1:] if r[1] not in ("", ".")]
-LAST = days[-1]
+LAST = max(d for d in days if d in MV)   # CoinMetrics MVRV can lag price by a day
+days = [d for d in days if d <= LAST]
 
 def meta(inputs, extra=None):
     m = [{"label": "desk_data.py", "value": CODE, "type": "code", "lang": "python"}, {"label": "Inputs", "value": inputs}]
