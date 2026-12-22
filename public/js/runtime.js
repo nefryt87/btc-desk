@@ -20,12 +20,37 @@
   const empty = (status, msg) => ({status, data: [], message: msg || '', meta: [], columns: [], refreshing: false, truncated: false});
 
   // ---------- Hyperliquid -> Crypto.com-shaped answers (what the page's loaders read) ----------
-  const post = (body) => fetch(HL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then((r) => { if (!r.ok) throw new Error('Hyperliquid ' + r.status); return r.json(); });
+  // one shared request per question for 25 s, and a retry when Hyperliquid says "too many requests"
+  const seen = new Map(), wait = (t) => new Promise((r) => setTimeout(r, t));
+  async function ask(body, n) {
+    const r = await fetch(HL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
+    if (r.status === 429 && n < 3) { await wait(3000 * (n + 1)); return ask(body, n + 1); }
+    if (!r.ok) throw new Error('Hyperliquid ' + r.status); return r.json();
+  }
+  function post(body, key) {
+    const b = JSON.stringify(body), k = key || b, hit = seen.get(k);
+    if (hit && Date.now() - hit.at < 25e3) return hit.p;
+    const p = ask(b, 0); seen.set(k, {at: Date.now(), p}); p.catch(() => seen.delete(k)); return p;
+  }
   const IV = {'15m': ['15m', 15 * 60e3], '1h': ['1h', 3600e3], '4h': ['4h', 4 * 3600e3], '1D': ['1d', 86400e3], '7D': ['1w', 7 * 86400e3]};
   async function candles(tf, n, coin) {
     const [iv, ms] = IV[tf]; const now = Date.now();
-    const k = await post({type: 'candleSnapshot', req: {coin: coin || 'BTC', interval: iv, startTime: now - ms * (n || 300), endTime: now}});
-    return k.map((c) => ({t: c.t, o: +c.o, h: +c.h, l: +c.l, c: +c.c, v: +c.v}));
+    const all = tf === '1h' ? 400 : 300;   // every reader of a timeframe shares the same candles
+    const k = await post({type: 'candleSnapshot', req: {coin: coin || 'BTC', interval: iv, startTime: now - ms * all, endTime: now}}, 'k:' + (coin || 'BTC') + iv);
+    const from = now - ms * (n || 300);
+    return k.filter((c) => c.t >= from).map((c) => ({t: c.t, o: +c.o, h: +c.h, l: +c.l, c: +c.c, v: +c.v}));
+  }
+  // everything the plan engine needs for both markets, in one read
+  async function market() {
+    const one = async (coin) => {
+      const [meta, ctx] = await post({type: 'metaAndAssetCtxs', dex: coin.includes(':') ? 'xyz' : ''});
+      const px = +ctx[meta.universe.findIndex((u) => u.name === coin)].markPx;
+      const [h1, h4, d1] = await Promise.all([candles('1h', 400, coin), candles('4h', 200, coin), candles('1D', 60, coin)]);
+      const ago = h1.find((k) => k.t >= Date.now() - 24 * 3600e3);
+      return {px, chg24: ago ? (px / ago.o - 1) * 100 : null, h1, h4, d1};
+    };
+    const [BTC, XYZ100] = await Promise.all([one('BTC'), one('xyz:XYZ100')]);
+    return [{BTC, XYZ100}];
   }
   async function callAnswer(call) {
     if (call.tool === 'get_candlestick') {
@@ -59,6 +84,8 @@
         rows = loaders[id] ? loaders[id]({answer}) : JSON.parse(answer).data;
       } else if (src.kind === 'store') {
         const doc = LS('doc:' + src.path); rows = doc ? [doc] : [];
+      } else if (src.kind === 'market') {
+        rows = await market();
       } else if (src.kind === 'account') {
         rows = await account();
         // 1% of live equity is the default risk until a figure is typed in
@@ -68,12 +95,18 @@
     } catch (e) {
       console.error('[dash] ' + id, e);
       state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: false}) : empty('error', String(e.message || e));
+      if (['call', 'account', 'market'].indexOf(src.kind) >= 0 && !(prev && prev.status === 'ok')) setTimeout(() => load(id), 10e3);
     }
     ver++; schedule();
   }
 
   async function account() {
     const out = [];
+    // realized result after fees, from fills: today and this week in Central time (UTC-6 in winter)
+    const now = Date.now(), ct = now - 6 * 3600e3, day0 = Math.floor(ct / 864e5) * 864e5, wk0 = day0 - ((new Date(day0).getUTCDay() + 6) % 7) * 864e5;
+    const fills = await post({type: 'userFillsByTime', user: WALLET, startTime: wk0 + 6 * 3600e3});
+    const net = (t0) => fills.reduce((a, f) => a + (f.time >= t0 ? +f.closedPnl - +f.fee : 0), 0);
+    out.push({kind: 'pnl', coin: 'USDC', day: net(day0 + 6 * 3600e3), week: net(wk0 + 6 * 3600e3)});
     for (const dex of ['', 'xyz']) {
       const s = await post({type: 'clearinghouseState', user: WALLET, dex});
       const ords = await post({type: 'frontendOpenOrders', user: WALLET, dex});
@@ -188,5 +221,5 @@
   setInterval(newer, 10 * 60e3);
   window.addEventListener('resize', () => schedule());
   // live sources refresh every 60 s while the tab is visible
-  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (sources[id].kind === 'call' || sources[id].kind === 'account') { if (state[id]) load(id); } }); }, 60e3);
+  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (['call', 'account', 'market'].indexOf(sources[id].kind) >= 0) { if (state[id]) load(id); } }); }, 60e3);
 })();

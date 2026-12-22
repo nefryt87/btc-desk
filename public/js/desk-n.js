@@ -149,7 +149,7 @@ dash.draw('td-setups', (el) => {
   list.forEach((r) => {
     const card = td('div', 'td-card ' + (r.side === 'Long' ? 'long' : 'short') + (r.ready ? ' ready' : ''));
     const head = td('div', 'td-chead');
-    head.append(td('span', 'dk-pill ' + (r.side === 'Long' ? 'pos' : 'neg'), r.id + ' · ' + r.side), td('span', 'td-cname', r.setup));
+    head.append(td('span', 'dk-pill ' + (r.side === 'Long' ? 'pos' : 'neg'), 'SCAN-' + r.id + ' · ' + r.side), td('span', 'td-cname', r.setup));
     const st = td('span', 'td-cstat ' + (r.ready ? 'pos' : 'neu'), r.ready ? 'READY' : r.armed ? 'ARMED · wait for ' + SM.usd(r.entry) : r.met + ' / ' + r.total + ' met · need ' + r.need);
     st.setAttribute('data-source', 'setups_live'); st.setAttribute('data-field', 'met'); st.setAttribute('data-where', 'id=' + r.id);
     head.appendChild(st); card.appendChild(head);

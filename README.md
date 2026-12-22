@@ -47,7 +47,9 @@ Edit `alerts/alerts.json` on GitHub (pencil icon, works on the phone app too):
 - Alerts can arrive up to ~15-20 minutes late (GitHub runs schedules best-effort). It's for swing levels, not scalps: use Hyperliquid's own price alerts for those.
 - The repo is public, so Actions minutes are free and unlimited. Anyone can read the code, the alert levels and the trade plan files. If you make it private, set the alert cron back to `*/30` to stay inside the free 2,000 minutes a month.
 - The page and the bot read your wallet from Hyperliquid's public API. Anyone with the site URL sees your equity, positions and orders. Vercel URLs aren't listed anywhere, but share the link only with people you'd show your account to. (To hide it, delete the `account` section in `build_site.py`.)
-- The hand-written trade plan (`week_trades`, `week_ahead`, `roadmap`, events after Feb 28, the seasonal window Nov 28 – Feb 28) doesn't update itself. Ask Claude to refresh it and commit the new files to `pipeline/static/`.
+- There is one trade plan. Its rules live in `pipeline/plan.py`; `public/js/plan-engine.js` turns them into live entries, stops and sizes. The site, `public/tools/plan_status.py` and the morning report all use that engine. `node tests/plan-engine.test.js` checks the rules. The plan window ends Jan 31, 2027.
+- Events after Feb 28 and the seasonal window (Nov 28 – Feb 28) don't extend themselves.
+- `alerts/alerts.json` still holds the retired Dec 20 levels. Replace them before connecting Telegram.
 - Pasted CoinGlass liquidations are saved in your browser only.
 
 ## Run it yourself

@@ -1,7 +1,7 @@
 dash.calc('playbook_live', {
   inputs: ['zones_live', 'live_price', 'balanced_price', 'vwaps', 'setups_live', 'roadmap'],
   title: 'Live if-then playbook',
-  description: 'Five if-then trades rebuilt on every load from the levels nearest the live price: confluence zones, the live VWAPs and the 7-day range, merged when they sit within 1% of each other, with the balanced price as the deep target. Timing follows the seasonal roadmap: longs are favored in a Long phase, shorts in any other phase.',
+  description: 'Five if-then trades rebuilt on every load from the levels nearest the live price: confluence zones, the live VWAPs and the 7-day range, merged when they sit within 1% of each other, with the balanced price as the deep target.',
   fn: (zones_live, live_price, balanced_price, vwaps, setups_live, roadmap) => {
     const p = live_price.length ? Number(live_price[0].last) : null;
     if (p == null) return [];
@@ -34,7 +34,7 @@ dash.calc('playbook_live', {
       const favored = side === 'Short' ? shortWin : !shortWin;
       out.push({id: id, side: side, if: cond, then: then, entry: r100(entry), stop: r100(stop), t1: r100(t1), t2: r100(t2),
         rr_t1: Math.round(Math.abs(t1 - entry) / risk * 10) / 10, rr_t2: Math.round(Math.abs(t2 - entry) / risk * 10) / 10,
-        when: (favored ? 'Favored now' + (ph ? ' (' + ph.dates + ')' : '') : side === 'Long' ? (nextLong ? 'Better from ' + nextLong.dates : 'Not in a long phase') : 'Not favored in a long phase') + ' · ' + (Math.abs(dist) <= 1 ? 'at the trigger' : Math.abs(dist) + '% ' + (dist > 0 ? 'above' : 'below') + ' price'),
+        when: (Math.abs(dist) <= 1 ? 'at the trigger' : Math.abs(dist) + '% ' + (dist > 0 ? 'above' : 'below') + ' price'),
         kill: kill, distance_pct: dist});
     };
     if (r1) add('P1', 'Short', 'Price bounces into ' + r1.zone + ' (' + usd(r1.mid) + ', strength ' + r1.strength + ') and a 1h candle closes back under it', 'Short the rejection, a third at a time', r1.mid * 0.997, r1.mid * 1.02, Math.min(p, r1.mid * 0.96), s1 ? s1.mid : p * 0.94, '', 'a 4h close above ' + usd(r1.mid * 1.02));
@@ -50,7 +50,7 @@ dash.calc('playbook_live', {
 dash.draw('playbook-live', (tb) => {
   const d = dash.data('playbook_live');
   if (SM.fail(tb, d, 9, 'playbook')) return;
-  SM.rows(tb, d.data, [{k: 'id', c: 'nw'}, {k: 'side', c: 'nw', cls: (r) => (r.side === 'Long' ? 'pos' : 'neg')}, {k: 'if', c: 'w'}, {k: 'then', c: 'w'},
+  SM.rows(tb, d.data, [{f: (r) => 'IDEA-' + r.id, c: 'nw'}, {k: 'side', c: 'nw', cls: (r) => (r.side === 'Long' ? 'pos' : 'neg')}, {k: 'if', c: 'w'}, {k: 'then', c: 'w'},
     {f: (r) => SM.usd(r.entry), c: 'n'}, {f: (r) => SM.usd(r.stop), c: 'n neg'}, {f: (r) => SM.usd(r.t1) + ' / ' + SM.usd(r.t2), c: 'n pos'},
     {f: (r) => r.rr_t1 + 'R / ' + r.rr_t2 + 'R', c: 'n'}, {f: (r) => r.when + '. Invalid on ' + r.kill + '.', c: 'w'}]);
 });

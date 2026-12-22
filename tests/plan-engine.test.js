@@ -1,0 +1,33 @@
+// node tests/plan-engine.test.js : made-up price paths, one per rule, checked against the plan's wording.
+const E = require('../public/js/plan-engine.js'), assert = require('assert'), H = 3600e3, D = 24 * H;
+const rules = require('../public/data/plan_rules.json').rows[0], T = (s) => Date.parse(s + ':00-06:00');
+const mk = (now, len, n, f) => { const last = Math.floor(now / len) * len; return Array.from({length: n}, (_, i) => { const t = last - (n - 1 - i) * len, x = f(t, n - 1 - i); return Object.assign({t, v: 10}, x); }); };
+const flat = (p, w) => () => ({o: p, h: p + w, l: p - w, c: p});
+const market = (now, p, w, o) => Object.assign({px: p, chg24: 0, h1: mk(now, H, 400, flat(p, w / 4)), h4: mk(now, 4 * H, 200, flat(p, w / 2)), d1: mk(now, D, 60, flat(p, w))}, o || {});
+const run = (now, b, x, acct) => E.evaluate({rules, now, realized: 49700, market: {BTC: market(now, 45000, 1000, b), XYZ100: market(now, 27500, 300, x)}, account: Object.assign({equity: 10000, positions: [], pnl: {day: 0, week: 0}}, acct)});
+const tr = (r, id) => r.trades.find((t) => t.id === id);
+let n = 0; const ok = (name, f) => { f(); n++; console.log('ok', name); };
+
+ok('quiet day: nothing live', () => { const r = run(T('2026-12-22T10:00')); assert.equal(tr(r, 'BTC-SWEEP').state, 'wait'); assert.equal(tr(r, 'NAS-JAN').state, 'later'); assert.equal(r.tone, 'wait'); });
+const sweep = (now, back) => mk(now, 4 * H, 200, (t, a) => a === 3 ? {o: 44500, h: 44600, l: 43000, c: 43500} : a >= 1 && a < 3 ? {o: 43500, h: 44700, l: 43400, c: a === 1 && back ? 44650 : 43600} : flat(45000, 500)());
+ok('sweep without a close back above: wait', () => assert.equal(tr(run(T('2026-12-22T10:00'), {h4: sweep(T('2026-12-22T10:00'), false), px: 43600}), 'BTC-SWEEP').state, 'wait'));
+ok('sweep and reclaim: go, stop below the sweep low, 1% risk', () => { const now = T('2026-12-22T10:00'), t = tr(run(now, {h4: sweep(now, true), px: 44650}), 'BTC-SWEEP'), s = t.setup; assert.equal(t.state, 'go'); assert(s.stop < 43000 && s.stopPct >= 1.5); assert(Math.abs(s.size * (s.entry - s.stop) - 100) < 1e-6); assert(Math.abs((s.t1 - s.entry) / (s.entry - s.stop) - 1.5) < 1e-9); });
+ok('same signal inside the PCE hour: blocked', () => { const now = T('2026-12-23T07:00'); assert.equal(tr(run(now, {h4: sweep(now, true), px: 44650}), 'BTC-SWEEP').state, 'blocked'); });
+ok('signal after a big run: missed', () => { const now = T('2026-12-22T10:00'); assert.equal(tr(run(now, {h4: sweep(now, true), px: 46500}), 'BTC-SWEEP').state, 'missed'); });
+const downDay = (now) => mk(now, D, 60, (t, a) => a === 1 ? {o: 27500, h: 27550, l: 27100, c: 27200} : flat(27500, 300)());
+ok('Nasdaq down day on Dec 29: go; stop under 10-session low and at least one daily ATR', () => { const now = T("2026-12-29T19:00"), r = run(now, {}, {d1: downDay(now), px: 27200}), t = tr(r, "NAS-JAN"), s = t.setup; assert.equal(t.state, 'go'); assert(s.stop < 27100); assert(s.entry - s.stop >= r.market.XYZ100.atrD - 1e-6); });
+ok('Nasdaq down day before Dec 28 does not count', () => { const now = T('2026-12-22T19:00'); assert.equal(tr(run(now, {}, {d1: downDay(now), px: 27200}), 'NAS-JAN').state, 'later'); });
+ok('Friday\'s fall does not count on Monday Dec 28 morning', () => { const now = T('2026-12-28T08:00'); assert.equal(tr(run(now, {}, {d1: downDay(now), px: 27200}), 'NAS-JAN').state, 'wait'); });
+ok('Nasdaq trigger on New Year\'s Day: blocked', () => { const now = T('2027-01-01T10:00'); assert.equal(tr(run(now, {}, {d1: downDay(now), px: 27200}), 'NAS-JAN').state, 'blocked'); });
+ok('Nasdaq daily close under 25,800: off', () => { const now = T('2027-01-06T19:00'); assert.equal(tr(run(now, {}, {d1: mk(now, D, 60, (t, a) => a === 1 ? {o: 26000, h: 26100, l: 25600, c: 25700} : flat(26200, 200)()), px: 25700}), 'NAS-JAN').state, 'off'); });
+ok('BTC-JAN at entry time: go above the VWAP, off below it, missed later', () => { const a = T('2026-12-31T18:05'); assert.equal(tr(run(a, {px: 45200}), 'BTC-JAN').state, 'go'); assert.equal(tr(run(a, {px: 44800}), 'BTC-JAN').state, 'off'); assert.equal(tr(run(T('2027-01-01T09:00'), {px: 45200}), 'BTC-JAN').state, 'missed'); assert.equal(tr(run(T('2026-12-31T12:00'), {px: 45200}), 'BTC-JAN').state, 'wait'); });
+ok('BTC-FADE: bounce, then a daily close under the VWAP: go at half risk', () => { const now = T('2027-01-13T19:00'), d1 = mk(now, D, 60, (t, a) => a === 3 ? {o: 45000, h: 46500, l: 44900, c: 46200} : a === 1 ? {o: 45000, h: 45100, l: 44000, c: 44200} : flat(45000, 1000)()); const t = tr(run(now, {d1, px: 44200}), 'BTC-FADE'); assert.equal(t.state, 'go'); assert.equal(t.setup.risk, 50); assert(t.setup.stop > 44200); });
+ok('BTC-FADE: week closed above realized price: off', () => { const now = T('2027-01-13T19:00'); assert.equal(tr(run(now, {d1: mk(now, D, 60, flat(50500, 500)), px: 50500}), 'BTC-FADE').state, 'off'); });
+const P = (o) => Object.assign({coin: 'BTC', size: 1.56, entry: 45128, value: 70400, has_stop: true}, o);
+ok('7x off-plan position with no stop: three red flags', () => { const r = run(T('2026-12-22T10:00'), {}, {}, {positions: [P({has_stop: false})]}); assert.equal(r.tone, 'bad'); const b = r.guard.filter((g) => !g.ok).map((g) => g.label); assert.deepEqual(b, ['Leverage', 'Stops', 'BTC long']); });
+ok('open Nasdaq plan long is recognised', () => { const r = run(T('2027-01-12T10:00'), {}, {}, {positions: [P({coin: 'xyz:XYZ100', size: 0.06, value: 1650})]}); assert.equal(tr(r, 'NAS-JAN').state, 'open'); assert.equal(r.tone, 'wait'); });
+ok('oversized plan position is flagged', () => { const r = run(T('2027-01-12T10:00'), {}, {}, {positions: [P({coin: 'xyz:XYZ100', size: 0.5, value: 13750})]}); assert(r.guard.some((g) => !g.ok && g.label === 'NAS-JAN size')); });
+ok('BTC-JAN held through a daily close under the VWAP: exit now', () => { const now = T('2027-01-03T19:00'), r = run(now, {d1: mk(now, D, 60, (t, a) => a === 1 ? {o: 45000, h: 45100, l: 44000, c: 44100} : flat(45000, 1000)())}, {}, {positions: [P({size: 0.04, value: 1800})]}); assert(/^Exit now/.test(tr(r, 'BTC-JAN').need)); assert.equal(r.tone, 'bad'); });
+ok('weekly loss limit blocks new trades', () => { const now = T('2026-12-22T10:00'), r = run(now, {h4: sweep(now, true), px: 44650}, {}, {pnl: {day: -50, week: -450}}); assert.equal(tr(r, 'BTC-SWEEP').state, 'blocked'); assert.equal(r.tone, 'bad'); });
+ok('after Jan 31: plan ended', () => assert(/ended/.test(run(T('2027-02-02T10:00')).call)));
+console.log(n + ' checks passed');

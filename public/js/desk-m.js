@@ -2,7 +2,7 @@ dash.draw('roadmap', (el) => {
   const d = dash.data('roadmap'); if (!SM.ok(el, d, 'roadmap') || !Array.isArray(d.data)) return;
   el.replaceChildren();
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const tone = (b) => (/^Long/.test(b) ? 'rm-long' : /^Short/.test(b) ? 'rm-short' : /^Cover/.test(b) ? 'rm-cover' : 'rm-flat');
+  const tone = (b) => (/^Long/.test(b) ? 'rm-long' : /short/i.test(b) ? 'rm-short' : /^Cover/.test(b) ? 'rm-cover' : 'rm-flat');
   const today = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10);
   const left = d.data.filter((r) => r.end >= today);
   if (!left.length) { el.textContent = 'The roadmap has run out. Ask Claude for a new one.'; return; }

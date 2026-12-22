@@ -1,0 +1,38 @@
+# plan_status.py: prints the live plan status as JSON, from the same engine the website uses. Read-only; needs python3 and node.
+#   curl -fsSO https://btc-desk-lime.vercel.app/tools/plan_status.py && python3 -I plan_status.py
+import json, os, subprocess, sys, tempfile, time, urllib.request
+SITE = os.environ.get("SITE_URL", "https://btc-desk-lime.vercel.app"); HL = "https://api.hyperliquid.xyz/info"
+W = "0xD6c315Baff6A0dAE85fce70A001C7445a86e9028"; UA = {"User-Agent": "Mozilla/5.0 (btc-desk status)"}
+def get(url, body=None):
+    for i in range(5):
+        try: return urllib.request.urlopen(urllib.request.Request(url, data=body, headers={**UA, **({"Content-Type": "application/json"} if body else {})}), timeout=30).read()
+        except Exception:
+            if i == 4: raise
+            time.sleep(8 * (i + 1))
+hl = lambda b: json.loads(get(HL, json.dumps(b).encode()))
+site = lambda n: json.loads(get(f"{SITE}/data/{n}.json"))["rows"]
+now = int(time.time() * 1000); H = 3600000
+def market(coin):
+    m, c = hl({"type": "metaAndAssetCtxs", "dex": "xyz" if ":" in coin else ""}); px = float(c[[u["name"] for u in m["universe"]].index(coin)]["markPx"]); out = {"px": px}
+    for k, iv, n, ln in (("h1", "1h", 400, H), ("h4", "4h", 200, 4 * H), ("d1", "1d", 60, 24 * H)):
+        out[k] = [{"t": x["t"], **{f: float(x[f]) for f in "ohlcv"}} for x in hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": iv, "startTime": now - n * ln, "endTime": now}})]
+    a = [x for x in out["h1"] if x["t"] >= now - 24 * H]; out["chg24"] = (px / a[0]["o"] - 1) * 100; return out
+ct = now - 6 * H; day = ct // 86400000 * 86400000; wk = day - (time.gmtime(day / 1000).tm_wday) * 86400000
+fills = hl({"type": "userFillsByTime", "user": W, "startTime": wk + 6 * H, "endTime": now}); net = lambda t: sum(float(f["closedPnl"]) - float(f["fee"]) for f in fills if f["time"] >= t)
+pos = []
+for dex in ("", "xyz"):
+    s, o = hl({"type": "clearinghouseState", "user": W, "dex": dex}), hl({"type": "frontendOpenOrders", "user": W, "dex": dex})
+    for p in s["assetPositions"]:
+        q = p["position"]; pos.append({"coin": q["coin"], "size": float(q["szi"]), "entry": float(q["entryPx"]), "upnl": float(q["unrealizedPnl"]), "liq": q.get("liquidationPx"), "value": float(q["positionValue"]),
+                                       "has_stop": any(x["coin"] == q["coin"] and x.get("triggerPx") and x.get("reduceOnly") is not False for x in o)})
+eq = next((float(b["total"]) for b in hl({"type": "spotClearinghouseState", "user": W})["balances"] if b["coin"] == "USDC"), 0)
+real = next((r["value"] for r in site("valuation") if r["slug"] == "realized"), None)
+inp = {"rules": site("plan_rules")[0], "market": {"BTC": market("BTC"), "XYZ100": market("xyz:XYZ100")}, "now": now, "realized": real, "account": {"equity": eq, "positions": pos, "pnl": {"day": net(day + 6 * H), "week": net(wk + 6 * H)}}}
+with tempfile.TemporaryDirectory() as d:
+    open(d + "/e.js", "wb").write(get(f"{SITE}/js/plan-engine.js")); json.dump(inp, open(d + "/i.json", "w"))
+    r = json.loads(subprocess.run(["node", "-e", f"const E=require({json.dumps(d + '/e.js')});console.log(JSON.stringify(E.evaluate(require({json.dumps(d + '/i.json')}))))"], check=True, capture_output=True, text=True).stdout)
+if "--save" in sys.argv: json.dump(inp, open("plan_input.json", "w"))
+t0 = time.strftime("%Y-%m-%d", time.gmtime(ct / 1000))
+r["positions"] = pos; r["nq_snapback"] = site("nas_signal")[0]; r["days"] = [x for x in site("week_ahead") if x["date"] >= t0][:4]; r["season"] = [{k: x[k] for k in ("date", "season_points", "bias")} for x in site("confluence_days") if x["date"] >= t0][:7]
+r["site_version"] = json.loads(get(f"{SITE}/data/version.json"))["version"]
+print(json.dumps(r, indent=1))

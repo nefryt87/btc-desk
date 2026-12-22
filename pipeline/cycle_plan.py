@@ -31,12 +31,12 @@ entries = [
     {"id": "L1", "share_of_booster": "1/3", "trigger": f"Capitulation wick into the zone, then a 4h close back above its low (the {crash_day} wick to ${crash/1000:.1f}k reclaimed: this one is live on a higher low)", "zone_low": r100(f786), "zone_high": r100(avl), "leverage": 2, "liq_est": liq(43000, 2), "kind": "zone"},
     {"id": "L2", "share_of_booster": "1/3", "trigger": "MVRV back above 1: a daily close back above realized price after trading below it (MVRV went under 1 on Dec 4)", "zone_low": r100(real), "zone_high": r100(real * 1.06), "leverage": 2, "liq_est": liq(real * 1.03, 2), "kind": "mvrv"},
     {"id": "L3", "share_of_booster": "1/3", "trigger": "Weekly close above the 200-week SMA", "zone_low": r100(w200), "zone_high": r100(w200 * 1.03), "leverage": 2, "liq_est": liq(w200 * 1.015, 2), "kind": "sma200w"},
-    {"id": "L3b", "share_of_booster": "Fallback", "trigger": f"If L2 never fires: daily close above the Dec 3 breakdown open (${lv['Dec 3 breakdown open']/1000:.1f}k)", "zone_low": r100(lv["Dec 3 breakdown open"]), "zone_high": r100(lv["Dec 3 breakdown open"] * 1.03), "leverage": 2, "liq_est": liq(lv["Dec 3 breakdown open"] * 1.015, 2), "kind": "zone"},
+    {"id": "L3b", "share_of_booster": "Fallback", "trigger": f"If CYCLE-2 never fires: daily close above the Dec 3 breakdown open (${lv['Dec 3 breakdown open']/1000:.1f}k)", "zone_low": r100(lv["Dec 3 breakdown open"]), "zone_high": r100(lv["Dec 3 breakdown open"] * 1.03), "leverage": 2, "liq_est": liq(lv["Dec 3 breakdown open"] * 1.015, 2), "kind": "zone"},
 ]
 dump("plan_entries", entries, "levels dataset (realized price, 200-week SMA, Fib 0.786, crash low and its anchored VWAP); liquidation estimate = entry x (1 - 1/leverage + 1%). Leverage capped at 2x so liquidation sits about 40-50% under entry.")
 buckets = [
     {"bucket": "Spot core", "share_pct": 50, "role": "The accumulation plan: bought in tranches, never liquidated"},
-    {"bucket": "Leveraged booster", "share_pct": 35, "role": "Hyperliquid BTC perp, isolated, 2x on this bucket only, built in L1-L3, every entry with a hard stop"},
+    {"bucket": "Leveraged booster", "share_pct": 35, "role": "Hyperliquid BTC perp, isolated, 2x on this bucket only, built in CYCLE-1 to CYCLE-3, every entry with a hard stop"},
     {"bucket": "Reserve USDC", "share_pct": 15, "role": "Margin top-ups on dips only, never extra size"},
 ]
 dump("plan_buckets", buckets, "allocation chosen in cycle_plan.py")

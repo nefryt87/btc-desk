@@ -74,7 +74,7 @@ dash.draw('auto-ideas', (tb) => {
   (d.data || []).forEach((r) => {
     const tr = document.createElement('tr'); tr.setAttribute('data-key', r.id);
     const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
-    td(r.id, 'nw');
+    td('RANGE-' + r.id, 'nw');
     const sc = td('', 'nw'); const sp = document.createElement('span'); sp.className = 'dk-pill ' + (r.side === 'Long' ? 'pos' : 'neg'); sp.textContent = r.side; sc.appendChild(sp);
     const st = td('', 'w'); const b = document.createElement('b'); b.textContent = r.setup; st.append(b, document.createElement('br'), document.createTextNode(r.trigger));
     td(SM.usd(r.entry), 'n'); td(SM.usd(r.stop), 'n neg'); td(SM.usd(r.t1) + ' / ' + SM.usd(r.t2), 'n pos'); td(r.rr_t1 + 'R / ' + r.rr_t2 + 'R', 'n'); td(r.size_btc + ' BTC · $' + r.risk_usd, 'n'); td(r.best, 'w');

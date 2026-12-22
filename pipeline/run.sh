@@ -20,7 +20,8 @@ step ytd         python3 -I ytd.py "$RAW/ytd_hl.json" "$RAW/spx.csv" "$RAW/dxy.c
 cp "$WORK"/*.json "$OUT"/ 2>/dev/null || true
 step cycle_plan  python3 -I cycle_plan.py "$RAW/cm_all.json" "$OUT"
 step plan_levels python3 -I plan_levels.py "$OUT"
-# week_trades, week_ahead and roadmap are the hand-written trade plan (plan.py): update them by asking Claude.
+step plan        python3 -I plan.py "$OUT"            # the trade rules live in plan.py; prices are computed live on the page
+step nas_signal  python3 -I nas_signal.py "$RAW/ndx.csv" "$OUT"
 
 # a fresh file only replaces the old one if it parses and has rows
 python3 -I - "$OUT" <<'EOF'
