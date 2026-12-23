@@ -70,7 +70,7 @@ dash.calc('plan_now', {
 
   dash.draw('pn-review', (tb) => {
     const d = dash.data('plan_review'); if (SM.fail(tb, d, 4, 'plan review')) return;
-    const tone = {Retired: 'neg', Removed: 'neg', Stale: 'warn', 'Needs work': 'warn', 'Now live': 'pos', Current: 'pos', Kept: 'pos', Replaced: 'pos'};
+    const tone = {Retired: 'neg', Removed: 'neg', Stale: 'warn', 'Needs work': 'warn', 'Now live': 'pos', Updated: 'pos', Current: 'pos', Kept: 'pos', Replaced: 'pos'};
     tb.replaceChildren(); d.data.forEach((r) => { const tr = el('tr'); tr.className = 'rv'; tr.append(el('td', 'w', r.item)); const v = el('td', 'nw'); v.append(el('span', 'dk-pill ' + (tone[r.verdict] || ''), r.verdict)); const w = el('td', 'w', r.was), n = el('td', 'w', r.now); w.dataset.l = 'Was'; n.dataset.l = 'Now'; tr.append(v, w, n); tb.append(tr); });
   });
   // charts inside a folded group have no width until it opens

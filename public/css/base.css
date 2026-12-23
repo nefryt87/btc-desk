@@ -65,3 +65,10 @@ section[id], details[id], .rs-h { scroll-margin-top: 60px; }
   #review tr.rv td { display: block; padding: 0; border: 0; background: none; min-width: 0; max-width: none; } #review tr.rv td:first-child { font-weight: 600; color: #fff; }
   #review tr.rv td[data-l] { grid-column: 1 / -1; font-size: 13.5px; color: #b9c3cf; } #review tr.rv td[data-l]::before { content: attr(data-l) ': '; color: #8591a0; }
 }
+
+/* seasonal calendar: market tabs and the Nasdaq test panels (desk-r.js) */
+.uc-tabs { display: flex; gap: 6px; margin: 4px 0 8px; } .uc-tabs button { flex: 1; max-width: 200px; min-height: 42px; font: inherit; font-weight: 700; color: #c3cbd5; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; cursor: pointer; } .uc-tabs button.on { color: #0d1117; background: #4ccf9c; border-color: #4ccf9c; }
+[data-draw="uc-modes"] { flex-wrap: wrap; } .uc-shut { background: transparent; border-style: dashed; color: #7d8896; } .uc-db.sl { border-left-color: #b79bff; }
+.uc-verdict { margin: 18px 0 10px; padding: 12px 14px; border-radius: 12px; background: rgba(76,207,156,.09); border-left: 4px solid #4ccf9c; } .uc-verdict h3 { margin: 0 0 6px; font-size: 16px; color: #fff; } .uc-verdict ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: #dde3ea; } .uc-verdict li + li { margin-top: 5px; }
+.uc-sec { border-top: 1px solid rgba(255,255,255,.1); padding: 10px 0; } .uc-sec summary { cursor: pointer; min-height: 32px; } .uc-sec summary b { color: #fff; font-size: 15px; } .uc-sec summary span { display: block; font-size: 12.5px; color: #9aa6b4; margin-top: 2px; } .uc-sec .dk-tw { overflow-x: auto; margin-top: 8px; }
+.uc-tb td:first-child { min-width: 118px; } .uc-tb td, .uc-tb th { font-variant-numeric: tabular-nums; } .uc-hi td { background: rgba(240,192,79,.12); }

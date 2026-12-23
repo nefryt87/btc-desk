@@ -1,7 +1,7 @@
 # plan.py: the one trade plan (agreed Dec 10, 2026; reviewed Dec 22). Writes the rules the site and the morning report follow,
 # the roadmap, the day-by-day view and the log of what was updated or retired.
 # Only rules live here. Entries, stops, sizes, VWAPs and ATRs are worked out live by public/js/plan-engine.js, so they can't go stale.
-# usage: python3 plan.py <data_dir>   (reads seasonal_v2, confluence_days and events from the same folder)
+# usage: python3 plan.py <data_dir>   (reads seasonal_v2, nas_days, confluence_days and events from the same folder)
 import json, sys, re
 from datetime import date, timedelta
 OUT = sys.argv[1]
@@ -25,7 +25,7 @@ rules = {
         {"id": "NAS-JAN", "name": "Nasdaq January long", "market": "XYZ100", "unit": "units", "side": "Long", "core": True, "rule": "dip", "risk_pct": 1.0,
          "start": T("2026-12-28T00:00"), "end": T("2027-01-29T15:00"), "start_label": "Dec 28", "window": "Dec 28 – Jan 29", "kill_below": 25800, "tp_r": None,
          "exit": "Hold to the Jan 29 close. No adds, no move to breakeven.", "kill": "Daily close under $25,800",
-         "why": "The one seasonal effect that held up: about +2–3% in January over 40 seasons."},
+         "why": "Years that started below the 200-day average, like this one: up 10 of 11 from Dec 28 to Jan 29, average +6.3%. In other years there was no edge."},
         {"id": "BTC-JAN", "name": "BTC New Year long", "market": "BTC", "unit": "BTC", "side": "Long", "core": True, "rule": "timed", "risk_pct": 1.0,
          "start": T("2026-12-31T18:00"), "end": T("2027-01-07T18:00"), "start_label": "Dec 31, 6 pm CT", "entry_at": T("2026-12-31T18:00"), "entry_label": "Dec 31, 6 pm CT",
          "window": "Dec 31, 6 pm – Jan 7", "tp_r": None, "exit": "Close by Jan 7, 6 pm CT.", "kill": "Daily close back under the weekly VWAP",
@@ -50,7 +50,7 @@ dump("plan_rules", [rules], f"{DOC}. Rules only; prices are computed live.")
 road = [
     {"phase": "1", "start": "2026-12-10", "end": "2026-12-27", "dates": "Now – Dec 27", "bias": "Mostly flat", "calendar": "BTC week of Dec 21–27 scores −5. PCE Dec 23, Christmas Dec 25",
      "plan": "Only BTC-SWEEP, if it triggers. No BTC shorts and no short-term Nasdaq trades: both lost money in testing."},
-    {"phase": "2", "start": "2026-12-28", "end": "2026-12-31", "dates": "Dec 28 – 31", "bias": "Long Nasdaq", "calendar": "Nasdaq often dips here: Dec 30 up 10 of 29 years, Dec 31 up 12 of 28",
+    {"phase": "2", "start": "2026-12-28", "end": "2026-12-31", "dates": "Dec 28 – 31", "bias": "Long Nasdaq", "calendar": "Nasdaq often dips here: Dec 30 up 11 of 30 years, Dec 31 up 13 of 29",
      "plan": "NAS-JAN: buy a down day or a pullback to the weekly VWAP. BTC stays flat until Dec 31, 6 pm CT."},
     {"phase": "3", "start": "2027-01-01", "end": "2027-01-07", "dates": "Jan 1 – 7", "bias": "Long both", "calendar": "BTC up 9 of 12 years, median +4.2%. Jobs report Jan 8",
      "plan": "BTC-JAN if price was above the weekly VWAP at the entry time. Out by Jan 7, 6 pm CT. Keep holding NAS-JAN."},
@@ -62,7 +62,7 @@ road = [
 dump("roadmap", road, DOC)
 
 # day by day: built from the seasonal calendar and the rules, so it moves forward by itself
-sv = {r["key"]: r for r in L("seasonal_v2")}; ev = {r["date"]: r["event"] for r in L("events")}
+sv = {r["key"]: r for r in L("seasonal_v2")}; nd = {r["date"]: r for r in L("nas_days") if r["open"]}; ev = {r["date"]: r["event"] for r in L("events")}
 shut = {"2026-12-24": "No Nasdaq entries after noon CT.", "2026-12-25": "No Nasdaq entries.", "2026-12-26": "No Nasdaq entries.", "2027-01-01": "No Nasdaq entries.", "2027-01-18": "No Nasdaq entries."}
 special = {"2026-12-31": "At 6 pm CT: BTC-JAN long, only if price is above the weekly VWAP.", "2027-01-07": "Close BTC-JAN by 6 pm CT.", "2027-01-29": "Close NAS-JAN at the 3 pm CT close."}
 def todo(d):
@@ -79,9 +79,9 @@ def todo(d):
     return " ".join(out)
 days, d = [], date(2026, 12, 21)
 while d <= date(2027, 1, 31):
-    s = d.isoformat(); b, n = sv.get("BTC|" + s), sv.get("NDX|" + s); f = []
+    s = d.isoformat(); b, n = sv.get("BTC|" + s), nd.get(s); f = []
     if b: f.append(f"BTC up {b['all_up']} of {b['all_n']} years ({b['all_median']:+.1f}%)")
-    if n: f.append(f"Nasdaq up {n['all_up']} of {n['all_n']} ({n['all_median']:+.1f}%)")
+    if n: f.append(f"Nasdaq up {n['up']} of {n['years']} ({n['median']:+.1f}%)")
     days.append({"date": s, "event_ct": ev.get(s, ""), "ta_focus": "; ".join(f), "action": todo(d)}); d += timedelta(1)
 dump("week_ahead", days, "Seasonal calendar (season.py), events.py and the plan rules")
 
@@ -92,6 +92,7 @@ review = [
     ("BTC L1 year-end flush long", "Fixed zone, $43,800–44,600", "Replaced", "BTC-SWEEP uses the live 7-day low instead of a fixed zone"),
     ("Position size", "$83 risk, from an $8,266 account", "Now live", "1% of your equity at that moment"),
     ("BTC-JAN stop distance", "About $4,000 (daily ATR on Dec 10)", "Now live", "Daily ATR has since dropped to about $2,300, so size is larger for the same risk"),
+    ("Nasdaq January long: the reason", "A January edge in every year (+2–3%)", "Updated", "Tested again on Dec 23: it only stands out in years that start below the 200-day average, like this one"),
     ("Nasdaq stop distance", "About 830 points (daily ATR on Dec 10)", "Now live", "Under the 10-session low and at least one daily ATR"),
     ("BTC short kill level", "Realized price of $52,800 (Dec 2)", "Now live", "Follows realized price each day, about $49,700 now"),
     ("Nasdaq kill level", "Daily close under $25,800", "Kept", "Still valid: it sits above the $25,534 December low"),

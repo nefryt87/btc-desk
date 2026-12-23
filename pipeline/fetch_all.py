@@ -69,7 +69,7 @@ json.dump(ytd, open(R + "/ytd_hl.json", "w")); print("ytd", len(ytd))
 
 # FRED
 import subprocess
-for sid, fn, since in (("NASDAQ100", "ndx.csv", "2012-01-01"), ("SP500", "spx.csv", "2016-01-01"), ("DTWEXBGS", "dxy.csv", "2024-01-01")):
+for sid, fn, since in (("NASDAQ100", "ndx.csv", "1986-01-01"), ("SP500", "spx.csv", "2016-01-01"), ("DTWEXBGS", "dxy.csv", "2024-01-01")):
     u = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={since}"
     try:
         try: body = get(u, tries=2)
@@ -95,3 +95,16 @@ def top_up(fn, sym):
 for fn, sym in (("ndx.csv", "%5ENDX"), ("spx.csv", "%5EGSPC")):
     try: top_up(fn, sym)
     except Exception as e: print(f"::warning title=Index feed::{fn} has no fresh source: {e}")
+
+# Nasdaq-100 daily open/high/low/close for nas_season.py: the committed file goes back to 1985, this adds the finished sessions since
+try:
+    p = R + "/ndx_ohlc.csv"; body = open(p).read().rstrip("\n"); last = body.splitlines()[-1].split(",")[0]
+    r = json.loads(get("https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?range=2y&interval=1d", tries=2))["chart"]["result"][0]
+    off = r["meta"]["gmtoffset"]; nowl = datetime.now(timezone.utc) + timedelta(seconds=off); q = r["indicators"]["quote"][0]; add = []
+    for t, *v in zip(r["timestamp"], q["open"], q["high"], q["low"], q["close"]):
+        d = datetime.fromtimestamp(t + off, timezone.utc).date()
+        if None in v or d.isoformat() <= last or (d == nowl.date() and nowl.hour < 17): continue
+        add.append(f"{d}," + ",".join(f"{x:.2f}" for x in v))
+    if add: open(p, "w").write("\n".join([body] + add) + "\n")
+    print("ndx ohlc", len(add), "days added, now to", (add or [last])[-1][:10])
+except Exception as e: print(f"::warning title=Index feed::ndx_ohlc.csv not updated: {e}")

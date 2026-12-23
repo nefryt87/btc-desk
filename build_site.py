@@ -10,7 +10,7 @@ FILES = ("accumulation_backtest accumulation_plan backtest balanced_price cluste
          "confluence_weeks cycles day_swings days events extremes funding levels leverage_study liq_levels macro "
          "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits playbook "
          "projection quarters roadmap scorecard season_days seasonal_v2 technicals valuation valuation_history "
-         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal").split()
+         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_days nas_windows nas_months nas_if nas_trade nas_facts").split()
 CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"})}
 for tf, ids in (("15m", ["ltf_15m"]), ("1h", ["ltf_1h", "vwap_1h"]), ("4h", ["ltf_4h", "vwap_4h"]), ("1D", ["ltf_1d", "vwap_1d"]), ("7D", ["ltf_1w"])):
     for i in ids: CALLS[i] = ("get_candlestick", {"instrument_name": "BTC_USD", "timeframe": tf})

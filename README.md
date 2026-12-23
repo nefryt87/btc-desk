@@ -58,3 +58,4 @@ bash pipeline/run.sh                # fetch everything, rebuild public/
 python3 -m http.server -d public    # open http://localhost:8000
 python3 alerts/check.py --daily     # prints the morning report if no Telegram secrets are set
 ```
+- The Nasdaq seasonal calendar comes from `pipeline/nas_season.py`: daily highs, lows and closes since 1985 (`pipeline/raw/ndx_ohlc.csv`, topped up from Yahoo), with luck checks for days and date windows, and the January long tested with its stop.
