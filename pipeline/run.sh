@@ -21,6 +21,7 @@ cp "$WORK"/*.json "$OUT"/ 2>/dev/null || true
 step cycle_plan  python3 -I cycle_plan.py "$RAW/cm_all.json" "$OUT"
 step plan_levels python3 -I plan_levels.py "$OUT"
 step nas_season  python3 -I nas_season.py "$RAW/ndx_ohlc.csv" "$OUT"
+step season_track python3 -I season_track.py "$RAW" "$OUT"
 step plan        python3 -I plan.py "$OUT"            # the trade rules live in plan.py; prices are computed live on the page
 step nas_signal  python3 -I nas_signal.py "$RAW/ndx.csv" "$OUT"
 

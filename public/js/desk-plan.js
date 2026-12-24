@@ -70,7 +70,7 @@ dash.calc('plan_now', {
 
   dash.draw('pn-review', (tb) => {
     const d = dash.data('plan_review'); if (SM.fail(tb, d, 4, 'plan review')) return;
-    const tone = {Retired: 'neg', Removed: 'neg', Stale: 'warn', 'Needs work': 'warn', 'Now live': 'pos', Updated: 'pos', Current: 'pos', Kept: 'pos', Replaced: 'pos'};
+    const tone = {Retired: 'neg', Removed: 'neg', Stale: 'warn', 'Needs work': 'warn', 'Now live': 'pos', Updated: 'pos', 'Not supported': 'warn', Current: 'pos', Kept: 'pos', Replaced: 'pos'};
     tb.replaceChildren(); d.data.forEach((r) => { const tr = el('tr'); tr.className = 'rv'; tr.append(el('td', 'w', r.item)); const v = el('td', 'nw'); v.append(el('span', 'dk-pill ' + (tone[r.verdict] || ''), r.verdict)); const w = el('td', 'w', r.was), n = el('td', 'w', r.now); w.dataset.l = 'Was'; n.dataset.l = 'Now'; tr.append(v, w, n); tb.append(tr); });
   });
   // charts inside a folded group have no width until it opens
@@ -79,3 +79,30 @@ dash.calc('plan_now', {
   const reveal = () => { const t = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); const g = t && t.closest('details.rs'); if (g && !g.open) { g.open = true; requestAnimationFrame(() => t.scrollIntoView()); } };
   window.addEventListener('hashchange', reveal); reveal();
 })();
+
+// Season against reality: how the calendar has done this season, and the tests on "is the high already in"
+dash.draw('st-box', (box) => {
+  const D = dash.data('season_track'), S = dash.data('season_tests');
+  if (D.status !== 'ok' || S.status !== 'ok' || !D.data || !S.data) { box.textContent = 'Loading…'; return; }
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const t = S.data[0], pc = (v) => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%'), tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  box.replaceChildren();
+  const g = el('div', 'st-g');
+  [['BTC', t.btc_since, t.btc_usual, t.btc_hit, t.btc_n, t.asof_btc], ['Nasdaq', t.nas_since, t.nas_usual, t.nas_hit, t.nas_n, t.asof_nas]].forEach(([m, now, usual, h, n, d]) => {
+    const c = el('div', 'st-c'); c.append(el('div', 'st-m', m + ' since Nov 27'), el('div', 'st-v ' + tone(now), pc(now)));
+    c.append(el('div', 'st-s', (usual == null ? '' : 'Usual by now: ' + pc(usual) + '. ') + 'Calendar called ' + h + ' of ' + n + ' leaning days right (to ' + SM.fmtDay(SM.parse(d)) + ').')); g.append(c);
+  });
+  box.append(g);
+  const w = el('div', 'dk-tw'), tb = el('table', 'dk-table uc-tb'), th = el('thead'), hr = el('tr'), bd = el('tbody');
+  ['Day', 'BTC lean', 'BTC did', 'Nasdaq lean', 'Nasdaq did'].forEach((x) => hr.append(el('th', null, x))); th.append(hr);
+  const days = Array.from(new Set(D.data.map((r) => r.date))).sort().slice(-8).reverse(), L = {1: 'Up', 0: 'None', '-1': 'Down'};
+  days.forEach((k) => { const tr = el('tr'); tr.append(el('td', null, SM.fmtDayW(SM.parse(k))));
+    ['BTC', 'Nasdaq'].forEach((m) => { const r = D.data.find((x) => x.date === k && x.market === m); tr.append(el('td', null, r ? L[r.lean] : 'closed'), el('td', r ? tone(r.actual) : '', r ? pc(r.actual) + (r.hit == null ? '' : r.hit ? ' ✓' : ' ✗') : '—')); }); bd.append(tr); });
+  tb.append(th, bd); w.append(tb); box.append(w);
+  const v = el('div', 'uc-verdict'); v.append(el('h4', null, 'Is the January high already in?')); const ul = el('ul');
+  ['BTC: a coin flip. It traded above its Dec 17–24 high by Jan 7 in ' + t.btc_newhigh7 + ' of ' + t.btc_years + ' years, and by Jan 31 in ' + t.btc_newhigh31 + '.',
+    'Nasdaq: probably not. It went above its December high by Jan 29 in ' + t.nas_newhigh + ' of ' + t.nas_years + ' years, and in ' + t.nas_newhigh_b + ' of ' + t.nas_years_b + ' that started below the 200-day average, like this one.',
+    (t.nas_run == null ? '' : 'But Nasdaq ran ' + pc(t.nas_run) + ' off its low before Christmas. ') + 'After early runs of 4% or more, Dec 28 – Jan 29 was up in only ' + t.nas_early_up + ' of ' + t.nas_early_n + ' years (median ' + pc(t.nas_early_med) + '), against ' + t.nas_calm_up + ' of ' + t.nas_calm_n + ' (' + pc(t.nas_calm_med) + ') without one. In below-average years it was still ' + t.nas_early_b_up + ' of ' + t.nas_early_b_n + ', which is too few to trust.',
+    'Options expiry: weak before, not after. BTC fell in the two days before ' + t.dec_before_dn + ' of ' + t.dec_n + ' December expiries, and in the two days after only ' + t.dec_after_dn + '.'].forEach((x) => ul.append(el('li', null, x)));
+  v.append(ul); box.append(v);
+});
