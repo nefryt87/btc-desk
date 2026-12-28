@@ -52,6 +52,7 @@
     const [BTC, XYZ100] = await Promise.all([one('BTC'), one('xyz:XYZ100')]);
     return [{BTC, XYZ100}];
   }
+  const daily = async () => Promise.all(['BTC', 'ETH', 'SOL'].map(async (coin) => ({coin: coin, k: await candles('1D', 300, coin)})));
   async function callAnswer(call) {
     if (call.tool === 'get_candlestick') {
       const rows = await candles(call.args.timeframe, 300);
@@ -86,6 +87,8 @@
         const doc = LS('doc:' + src.path); rows = doc ? [doc] : [];
       } else if (src.kind === 'market') {
         rows = await market();
+      } else if (src.kind === 'daily') {
+        rows = await daily();
       } else if (src.kind === 'account') {
         rows = await account();
         // 1% of live equity is the default risk until a figure is typed in
@@ -95,24 +98,26 @@
     } catch (e) {
       console.error('[dash] ' + id, e);
       state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: false}) : empty('error', String(e.message || e));
-      if (['call', 'account', 'market'].indexOf(src.kind) >= 0 && !(prev && prev.status === 'ok')) setTimeout(() => load(id), 10e3);
+      if (['call', 'account', 'market', 'daily'].indexOf(src.kind) >= 0 && !(prev && prev.status === 'ok')) setTimeout(() => load(id), 10e3);
     }
     ver++; schedule();
   }
 
   async function account() {
     const out = [];
-    // realized result after fees, from fills: today and this week in Central time (UTC-6 in winter)
+    // realized result after fees and funding: today and this week in Central time (UTC-6 in winter)
     const now = Date.now(), ct = now - 6 * 3600e3, day0 = Math.floor(ct / 864e5) * 864e5, wk0 = day0 - ((new Date(day0).getUTCDay() + 6) % 7) * 864e5;
-    const fills = await post({type: 'userFillsByTime', user: WALLET, startTime: wk0 + 6 * 3600e3});
-    const net = (t0) => fills.reduce((a, f) => a + (f.time >= t0 ? +f.closedPnl - +f.fee : 0), 0);
+    const pages = async (type, cap) => { let all = [], t = wk0 + 6 * 3600e3; for (let i = 0; i < 6; i++) { const x = await post({type: type, user: WALLET, startTime: t}); all = all.concat(x); if (x.length < cap) break; t = x[x.length - 1].time + 1; } return all; };   // the API returns a limited batch at a time
+    const fills = await pages('userFillsByTime', 2000), fund = await pages('userFunding', 500);
+    const net = (t0) => fills.reduce((a, f) => a + (f.time >= t0 ? +f.closedPnl - +f.fee : 0), 0) + fund.reduce((a, f) => a + (f.time >= t0 ? +f.delta.usdc : 0), 0);
     out.push({kind: 'pnl', coin: 'USDC', day: net(day0 + 6 * 3600e3), week: net(wk0 + 6 * 3600e3)});
     for (const dex of ['', 'xyz']) {
       const s = await post({type: 'clearinghouseState', user: WALLET, dex});
       const ords = await post({type: 'frontendOpenOrders', user: WALLET, dex});
-      s.assetPositions.forEach((p) => { const q = p.position; out.push({kind: 'position', coin: q.coin, size: +q.szi, entry: +q.entryPx, upnl: +q.unrealizedPnl, liq: q.liquidationPx == null ? null : +q.liquidationPx, value: +q.positionValue, has_stop: ords.some((o) => o.coin === q.coin && /^stop/i.test(o.orderType) && o.reduceOnly !== false && (o.side === 'B') === (+q.szi < 0))}); });
-      ords.forEach((o) => out.push({kind: 'order', coin: o.coin, side: o.side === 'B' ? 'Buy' : 'Sell', size: +o.sz, price: +o.limitPx, type: o.orderType, trigger: o.triggerPx ? +o.triggerPx : null}));
+      s.assetPositions.forEach((p) => { const q = p.position; out.push({kind: 'position', coin: q.coin, size: +q.szi, entry: +q.entryPx, upnl: +q.unrealizedPnl, liq: q.liquidationPx == null ? null : +q.liquidationPx, value: +q.positionValue}); });
+      ords.forEach((o) => out.push({reduce: o.reduceOnly, tpsl: !!o.isPositionTpsl, kind: 'order', coin: o.coin, side: o.side === 'B' ? 'Buy' : 'Sell', size: +o.sz, price: +o.limitPx, type: o.orderType, trigger: o.triggerPx ? +o.triggerPx : null}));
     }
+    out.filter((r) => r.kind === 'position').forEach((p) => Object.assign(p, PlanEngine.stopInfo(p, out.filter((r) => r.kind === 'order'))));
     const sp = await post({type: 'spotClearinghouseState', user: WALLET});
     const usdc = sp.balances.find((b) => b.coin === 'USDC');
     out.unshift({kind: 'equity', coin: 'USDC', value: usdc ? +usdc.total : 0});
@@ -195,17 +200,18 @@
   window.dash = dash;
   window.__initDash = function (manifest, defaults) {
     Object.assign(sources, manifest.sources);
-    window.__DATA_VERSION__ = manifest.version;
+    window.__DATA_VERSION__ = manifest.version; window.__DATA_ASOF__ = manifest.asof || [];
     window.__DEFAULT_PARAMS__ = defaults || {};
     params = Object.assign({}, defaults || {}, LS('params') || {});
   };
-  // how old the twice-daily data is, and a reload when a newer build is out
+  // how old the daily data is, and a reload when a newer build is out. A fresh build can still carry an old source, so each source's own date is checked too
   function stamp() {
     const el = document.getElementById('site-stamp'); if (!el) return;
     const h = (Date.now() - Date.parse(el.getAttribute('data-built'))) / 3600e3;
     const at = new Date(el.getAttribute('data-built')).toLocaleString('en-US', {timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
-    el.classList.toggle('stale', h > 14);
-    el.textContent = (h > 14 ? '⚠ Daily data is ' + Math.round(h) + ' h old (built ' : 'Daily data built ' + (h < 1 ? 'under an hour' : Math.round(h) + ' h') + ' ago (') + at + ' CT) · prices, VWAPs and account are live';
+    const old = (window.__DATA_ASOF__ || []).filter((s) => (Date.now() - Date.parse(s.date)) / 864e5 > s.max_days).map((s) => s.name + ' is from ' + new Date(s.date).toLocaleDateString('en-US', {timeZone: 'UTC', month: 'short', day: 'numeric'}));
+    el.classList.toggle('stale', h > 14 || old.length > 0);
+    el.textContent = (h > 14 ? '⚠ Daily data is ' + Math.round(h) + ' h old (built ' : 'Daily data built ' + (h < 1 ? 'under an hour' : Math.round(h) + ' h') + ' ago (') + at + ' CT) · prices, VWAPs and account are live' + (old.length ? ' · ⚠ ' + old.join(', ') : '');
   }
   async function newer() {
     stamp();
@@ -221,5 +227,5 @@
   setInterval(newer, 10 * 60e3);
   window.addEventListener('resize', () => schedule());
   // live sources refresh every 60 s while the tab is visible
-  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (['call', 'account', 'market'].indexOf(sources[id].kind) >= 0) { if (state[id]) load(id); } }); }, 60e3);
+  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (['call', 'account', 'market', 'daily'].indexOf(sources[id].kind) >= 0) { if (state[id]) load(id); } }); }, 60e3);
 })();

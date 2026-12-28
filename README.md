@@ -50,7 +50,6 @@ Edit `alerts/alerts.json` on GitHub (pencil icon, works on the phone app too):
 - There is one trade plan. Its rules live in `pipeline/plan.py`; `public/js/plan-engine.js` turns them into live entries, stops and sizes. The site, `public/tools/plan_status.py` and the morning report all use that engine. `node tests/plan-engine.test.js` checks the rules. The plan window ends Jan 31, 2027.
 - Events after Feb 28 and the seasonal window (Nov 28 – Feb 28) don't extend themselves.
 - The alert bot follows the plan by itself: entries, exits, cancellations and broken risk limits, each sent once. `alerts/alerts.json` is only for extra price levels you add.
-- Pasted CoinGlass liquidations are saved in your browser only.
 
 ## Run it yourself
 ```bash
@@ -61,3 +60,5 @@ python3 alerts/check.py --daily     # prints the morning report if no Telegram s
 - The Nasdaq seasonal calendar comes from `pipeline/nas_season.py`: daily highs, lows and closes since 1985 (`pipeline/raw/ndx_ohlc.csv`, topped up from Yahoo), with luck checks for days and date windows, and the January long tested with its stop.
 - `build_site.py` writes two pages from `public/index.src.html`: `index.html` (the desk) and `research.html` (everything from the Research heading down).
 - BTC seasonal days are UTC days, so each one starts at 6 pm Central the evening before. The plan and Nasdaq dates use Central time.
+- Signals outside the plan come from `public/js/signal-engine.js` (20-day breakout, paper only) and `pipeline/nas_signal.py` (NQ Snapback). The page, `plan_status.py` and the alert bot share them. `python3 tests/alerts_test.py` checks the alerts.
+- The line at the top of the page turns orange when a data source is old, even if the build itself is new.

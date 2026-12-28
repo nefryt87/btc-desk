@@ -15,7 +15,8 @@ dash.draw('wk-days', (el) => {
   const left = P.data.filter((p) => p.date >= today).slice(0, 7);
   if (!left.length) { el.textContent = 'This plan has run out: its last day was ' + (P.data.length ? SM.fmtDayW(SM.parse(P.data[P.data.length - 1].date)) : 'not set') + '. Ask Claude for a new one.'; return; }
   const btcDay = new Date().toISOString().slice(0, 10);
-  left.forEach((p) => {
+  const more = document.querySelector('[data-act="wk-more"]'); if (more) more.hidden = left.length <= 3;
+  left.forEach((p, i) => {
     const c = cm.get(p.date) || {}; const v = Number(c.season_points || 0);
     const card = mk('div', 'wk-day ' + (v > 0 ? 'wk-up' : v < 0 ? 'wk-dn' : 'wk-mx'));
     const head = mk('div', 'wk-head');
@@ -30,6 +31,9 @@ dash.draw('wk-days', (el) => {
     if (c.low_reasons) card.appendChild(mk('div', 'wk-why', 'Low timing: ' + c.low_reasons));
     const ta = mk('div', 'wk-ta'); ta.append(mk('span', 'wk-lab', 'History '), document.createTextNode(p.ta_focus)); ta.setAttribute('data-source', 'week_ahead'); ta.setAttribute('data-field', 'ta_focus'); ta.setAttribute('data-where', 'date=' + p.date); card.appendChild(ta);
     const ac = mk('div', 'wk-act'); ac.append(mk('span', 'wk-lab', 'Do '), document.createTextNode(p.action)); ac.setAttribute('data-source', 'week_ahead'); ac.setAttribute('data-field', 'action'); ac.setAttribute('data-where', 'date=' + p.date); card.appendChild(ac);
+    if (i > 2 && !wkAll) card.hidden = true;
     el.appendChild(card);
   });
 });
+let wkAll = false;
+document.querySelectorAll('[data-act="wk-more"]').forEach((b) => b.addEventListener('click', () => { wkAll = !wkAll; b.textContent = wkAll ? 'Show three days' : 'Show all seven days'; b.setAttribute('aria-expanded', String(wkAll)); dash.draw('wk-days'); }));

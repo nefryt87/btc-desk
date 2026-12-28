@@ -21,7 +21,7 @@ dash.draw('acct', (el) => {
     row.innerHTML = '<b class="' + (p.size > 0 ? 'pos' : 'neg') + '">' + side + ' ' + Math.abs(p.size) + ' ' + p.coin.replace('xyz:', '') + '</b>' +
       '<span>entry ' + f2(p.entry) + '</span><span class="' + (p.upnl >= 0 ? 'pos' : 'neg') + '">' + (p.upnl >= 0 ? '+' : '−') + '$' + f0(Math.abs(p.upnl)) + '</span>' +
       '<span>liq ' + (p.liq ? f2(p.liq) : '—') + '</span><span>' + (lev ? lev.toFixed(1) + 'x' : '') + '</span>' +
-      '<span class="' + (p.has_stop ? 'pos' : 'neg') + '">' + (p.has_stop ? 'stop set' : 'NO STOP') + '</span>';
+      '<span class="' + (p.has_stop ? 'pos' : 'neg') + '">' + (p.has_stop ? 'stop ' + f2(p.stop_px) + (p.stop_loss ? ' (−$' + f0(p.stop_loss) + ' from entry)' : ' (no loss)') : p.stop_cover ? 'STOP COVERS ONLY ' + Math.round(p.stop_cover * 100) + '%' : 'NO STOP') + '</span>';
     el.appendChild(row);
   });
   if (ords.length) {

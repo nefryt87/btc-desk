@@ -18,21 +18,33 @@ def market(coin):
         out[k] = [{"t": x["t"], **{f: float(x[f]) for f in "ohlcv"}} for x in hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": iv, "startTime": now - n * ln, "endTime": now}})]
     a = [x for x in out["h1"] if x["t"] >= now - 24 * H]; out["chg24"] = (px / a[0]["o"] - 1) * 100; return out
 ct = now - 6 * H; day = ct // 86400000 * 86400000; wk = day - (time.gmtime(day / 1000).tm_wday) * 86400000
-fills = hl({"type": "userFillsByTime", "user": W, "startTime": wk + 6 * H, "endTime": now}); net = lambda t: sum(float(f["closedPnl"]) - float(f["fee"]) for f in fills if f["time"] >= t)
-pos = []
+def pages(kind, cap):   # the API returns a limited batch at a time
+    out, t = [], wk + 6 * H
+    for _ in range(6):
+        x = hl({"type": kind, "user": W, "startTime": t, "endTime": now}); out += x
+        if len(x) < cap: break
+        t = x[-1]["time"] + 1
+    return out
+fills, fund = pages("userFillsByTime", 2000), pages("userFunding", 500)
+net = lambda t: sum(float(f["closedPnl"]) - float(f["fee"]) for f in fills if f["time"] >= t) + sum(float(f["delta"]["usdc"]) for f in fund if f["time"] >= t)   # after fees and funding
+pos, orders = [], []
 for dex in ("", "xyz"):
     s, o = hl({"type": "clearinghouseState", "user": W, "dex": dex}), hl({"type": "frontendOpenOrders", "user": W, "dex": dex})
     for p in s["assetPositions"]:
-        q = p["position"]; pos.append({"coin": q["coin"], "size": float(q["szi"]), "entry": float(q["entryPx"]), "upnl": float(q["unrealizedPnl"]), "liq": q.get("liquidationPx"), "value": float(q["positionValue"]),
-                                       "has_stop": any(x["coin"] == q["coin"] and str(x.get("orderType")).lower().startswith("stop") and x.get("reduceOnly") is not False and (x["side"] == "B") == (float(q["szi"]) < 0) for x in o)})
+        q = p["position"]; pos.append({"coin": q["coin"], "size": float(q["szi"]), "entry": float(q["entryPx"]), "upnl": float(q["unrealizedPnl"]), "liq": q.get("liquidationPx"), "value": float(q["positionValue"])})
+    orders += [{"coin": x["coin"], "side": "Buy" if x["side"] == "B" else "Sell", "size": float(x["sz"]), "type": x.get("orderType"), "trigger": float(x.get("triggerPx") or 0), "reduce": x.get("reduceOnly"), "tpsl": bool(x.get("isPositionTpsl"))} for x in o]
 eq = next((float(b["total"]) for b in hl({"type": "spotClearinghouseState", "user": W})["balances"] if b["coin"] == "USDC"), 0)
 real = next((r["value"] for r in site("valuation") if r["slug"] == "realized"), None)
-inp = {"rules": site("plan_rules")[0], "market": {"BTC": market("BTC"), "XYZ100": market("xyz:XYZ100")}, "now": now, "realized": real, "account": {"equity": eq, "positions": pos, "pnl": {"day": net(day + 6 * H), "week": net(wk + 6 * H)}}}
+inp = {"rules": site("plan_rules")[0], "market": {"BTC": market("BTC"), "XYZ100": market("xyz:XYZ100")}, "now": now, "realized": real, "account": {"equity": eq, "positions": pos, "orders": orders, "pnl": {"day": net(day + 6 * H), "week": net(wk + 6 * H)}}}
 with tempfile.TemporaryDirectory() as d:
     open(d + "/e.js", "wb").write(get(f"{SITE}/js/plan-engine.js")); json.dump(inp, open(d + "/i.json", "w"))
-    r = json.loads(subprocess.run(["node", "-e", f"const E=require({json.dumps(d + '/e.js')});console.log(JSON.stringify(E.evaluate(require({json.dumps(d + '/i.json')}))))"], check=True, capture_output=True, text=True).stdout)
+    open(d + "/s.js", "wb").write(get(f"{SITE}/js/signal-engine.js"))
+    k = {c: [{"t": x["t"], **{f: float(x[f]) for f in "ohlc"}} for x in hl({"type": "candleSnapshot", "req": {"coin": c, "interval": "1d", "startTime": now - 300 * 24 * H, "endTime": now}})] for c in ("BTC", "ETH", "SOL")}
+    json.dump(k, open(d + "/k.json", "w"))
+    js = "const E=require('./e.js'),S=require('./s.js'),i=require('./i.json'),k=require('./k.json'),r=E.evaluate(i);r.positions=i.account.positions;r.signals=Object.keys(k).map((c)=>Object.assign({id:'BREAKOUT-'+c,coin:c,paper_only:true},S.breakout(k[c],i.now,k[c][k[c].length-1].c)));console.log(JSON.stringify(r))"
+    r = json.loads(subprocess.run(["node", "-e", js], check=True, capture_output=True, text=True, cwd=d).stdout)
 if "--save" in sys.argv: json.dump(inp, open("plan_input.json", "w"))
 t0 = time.strftime("%Y-%m-%d", time.gmtime(ct / 1000))
-r["positions"] = pos; r["nq_snapback"] = site("nas_signal")[0]; r["days"] = [x for x in site("week_ahead") if x["date"] >= t0][:4]; r["season"] = [{k: x[k] for k in ("date", "season_points", "bias")} for x in site("confluence_days") if x["date"] >= t0][:7]
+r["nq_snapback"] = site("nas_signal")[0]; r["days"] = [x for x in site("week_ahead") if x["date"] >= t0][:4]; r["season"] = [{k: x[k] for k in ("date", "season_points", "bias")} for x in site("confluence_days") if x["date"] >= t0][:7]
 r["site_version"] = json.loads(get(f"{SITE}/data/version.json"))["version"]
 print(json.dumps(r, indent=1))

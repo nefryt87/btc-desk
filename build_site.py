@@ -1,14 +1,14 @@
 # build_site.py: copies pipeline output into public/data, writes the manifest and the page.
 # usage: python3 build_site.py <data_dir>   (data_dir holds <dataset>.json files)
-import json, os, re, shutil, sys, time
+import json, os, re, sys, time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUB = os.path.join(ROOT, 'public')
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'pipeline', 'out')
 
 FILES = ("accumulation_backtest accumulation_plan backtest balanced_price clusters conditionals confluence_days "
-         "confluence_weeks cycles day_swings days events extremes funding levels leverage_study liq_levels macro "
-         "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits playbook "
+         "confluence_weeks cycles day_swings days events extremes funding levels leverage_study macro "
+         "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits "
          "projection quarters roadmap scorecard season_days seasonal_v2 technicals valuation valuation_history "
          "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_days nas_windows nas_months nas_if nas_trade nas_facts season_track season_tests").split()
 CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"})}
@@ -21,16 +21,23 @@ missing = []
 for n in FILES:
     p = os.path.join(SRC, n + '.json')
     if not os.path.exists(p): missing.append(n); continue
-    shutil.copy(p, os.path.join(PUB, 'data', n + '.json'))
+    j = json.load(open(p))
+    if isinstance(j, dict) and j.get('meta'): j['meta'] = [m for m in j['meta'] if m.get('type') != 'code']   # the script source is in the repo, no need to download it
+    json.dump(j, open(os.path.join(PUB, 'data', n + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     sources[n] = {"kind": "file", "url": "data/" + n + ".json"}
 for n, (tool, args) in CALLS.items(): sources[n] = {"kind": "call", "call": {"tool": tool, "args": args}}
-sources["liq_saved"] = {"kind": "store", "path": "data/liq/latest"}
 sources["hl_account"] = {"kind": "account"}
 sources["market"] = {"kind": "market"}
+sources["daily3"] = {"kind": "daily"}
 if missing: sys.exit("missing datasets: " + ", ".join(missing))
 
+row0 = lambda n: json.load(open(os.path.join(PUB, 'data', n + '.json')))['rows']
+asof = [{"name": "On-chain data", "date": next(r['note'] for r in row0('valuation') if r['slug'] == 'price'), "max_days": 4},
+        {"name": "Nasdaq closes", "date": row0('nas_signal')[0]['date'], "max_days": 6},      # a long weekend is up to five days
+        {"name": "BTC seasonal data", "date": row0('season_tests')[0]['asof_btc'], "max_days": 3}]
+
 version = time.strftime('%Y%m%d%H%M', time.gmtime())
-manifest = {"version": version, "built_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), "sources": sources}
+manifest = {"version": version, "built_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), "sources": sources, "asof": asof}
 params = json.load(open(os.path.join(ROOT, 'pipeline', 'params.json')))
 open(os.path.join(PUB, 'data', 'manifest.js'), 'w').write(
     "window.__initDash(" + json.dumps(manifest) + ", " + json.dumps(params) + ");\n")
@@ -68,10 +75,10 @@ head = f"""<!DOCTYPE html>
 # The research groups live on their own page, so the main page stays short. Both come from index.src.html.
 i, j = body.index("<div class='rs-h' id='research'>"), body.index("<details class='dk-foot' id='notes'>")
 research, main = body[i:j], body[:i] + ("<a class='rs-link' href='research.html'><b>Research</b><span>Chart detail, seasonality, long-term cycle, macro and "
-    "untested setup ideas. Nothing there is a plan trade.</span></a>") + body[j:]
+    "everything that was tested. Nothing there is a plan trade.</span></a>") + body[j:]
 k, l = body.index("<header id='overview'>"), i
 rhead = ("<header id='overview'><h1 class='dk-title'>Research</h1></header> <nav class='dk-nav' aria-label='Sections'><a href='index.html' class='nav-hot'>← Trading desk</a>"
-         "<a href='#g-chart'>BTC chart</a><a href='#g-season'>Seasonality</a><a href='#g-cycle'>Cycle</a><a href='#g-macro'>Macro</a><a href='#g-ideas'>Setup ideas</a></nav> <p class='dk-note'>Background and untested ideas. Nothing here is a plan trade.</p> ")
+         "<a href='#g-chart'>BTC chart</a><a href='#g-season'>Seasonality</a><a href='#g-cycle'>Cycle</a><a href='#g-macro'>Macro</a><a href='#g-ideas'>Test results</a></nav> <p class='dk-note'>Background and test results. Nothing here is a plan trade.</p> ")
 def page(name, title, html):
     h = head.replace('<title>BTC + Nasdaq trading desk</title>', '<title>' + title + '</title>').replace('<body>', '<body data-page="' + ('main' if name == 'index.html' else 'research') + '">')
     open(os.path.join(PUB, name), 'w').write(h + html + "\n</div></body></html>\n")

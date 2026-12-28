@@ -124,7 +124,7 @@ for c in cal:
 wrows = []
 for wk, cs in sorted(weeks.items()):
     sp = sum(c["season_points"] for c in cs); lt = sum(1 for c in cs if c["low_timing"]); evl = [c["event"] for c in cs if c["event"]]
-    big = [e for e in evl if "FOMC decision" in e or "CPI" in e or "Jobs" in e]
+    big = [e for e in evl if "FOMC decision" in e or "CPI" in e or "jobs report" in e]
     if lt >= 3 and sp >= 3: v = "Best long window: low-timing cluster plus seasonal strength"
     elif lt >= 3 and sp <= 0: v = "Low-timing cluster: scale in spot / watch for a sweep-and-reclaim long"
     elif sp >= 3: v = "Seasonal strength: favor longs, take profit into strength"

@@ -40,6 +40,16 @@
     return s;
   }
 
+  // The stop that protects a position: reduce-only stop orders on the closing side, triggered on the losing side of the price.
+  // A take-profit doesn't count, and neither does a stop that covers only part of the size.
+  function stopInfo(p, orders) {
+    const long = p.size > 0, mark = Math.abs(p.value / p.size), n = Math.abs(p.size);
+    const s = (orders || []).filter((o) => o.coin === p.coin && /^stop/i.test(o.type || '') && o.reduce !== false && (o.side === 'Buy') === !long && o.trigger && (long ? o.trigger < mark : o.trigger > mark));
+    const whole = s.filter((o) => o.tpsl || !o.size), part = s.filter((o) => !(o.tpsl || !o.size)), cover = whole.length ? n : Math.min(n, part.reduce((a, o) => a + o.size, 0));
+    const px = whole.length ? (long ? max(whole.map((o) => o.trigger)) : min(whole.map((o) => o.trigger))) : part.length ? part.reduce((a, o) => a + o.trigger * o.size, 0) / part.reduce((a, o) => a + o.size, 0) : null;
+    return {has_stop: cover >= n * 0.98, stop_cover: n ? cover / n : 0, stop_px: px, stop_loss: px == null ? null : Math.max(0, (long ? p.entry - px : px - p.entry) * cover)};
+  }
+
   function build(tr, entry, stop, eq, extra) {
     const risk = eq * tr.risk_pct / 100, d = Math.abs(entry - stop), size = d ? risk / d : 0, sg = tr.side === 'Long' ? 1 : -1;
     return Object.assign({entry: entry, stop: stop, stopPct: d / entry * 100, risk: risk, size: size, notional: size * entry, lev: eq ? size * entry / eq : 0,
@@ -47,31 +57,6 @@
   }
 
   const rulesFor = {
-    // 4h close back above the 7-day low after price traded below it
-    sweep(tr, m, s, ctx) {
-      const k = closed(m.h4, 4 * H, ctx.now), n = k.length, gap = (e) => Math.max(e * tr.min_stop_pct / 100, s.atr4h);
-      let hit = null;
-      for (let j = Math.max(42, n - 12); j < n; j++) {
-        const ref = min(k.slice(j - 42, j).map((x) => x.l));
-        if (k[j].l >= ref) continue;
-        let low = k[j].l;
-        for (let i = j; i < n; i++) { low = Math.min(low, k[i].l); if (k[i].c > ref) { hit = {ref: ref, low: low, bar: k[i]}; break; } }
-      }
-      let ever = false;
-      for (let j = 42; j < n && !ever; j++) { const ref = min(k.slice(j - 42, j).map((x) => x.l)); if (k[j].l < ref) for (let i = j; i < Math.min(n, j + 12); i++) if (k[i].c > ref && k[i].t + 4 * H > ms(tr.start)) { ever = true; break; } }
-      ctx.fired[tr.id] = ever;
-      const checks = [];
-      if (!hit) {
-        const swept = s.px < s.lo7 * 1.0001 || k.slice(-12).some((x, i) => { const g = n - 12 + i; return g >= 42 && x.l < min(k.slice(g - 42, g).map((y) => y.l)); });
-        checks.push([swept, 'Price trades under the 7-day low (' + usd(s.lo7) + ')'], [false, 'A 4h candle then closes back above it']);
-        const e = s.lo7 * 1.002; return {state: 'wait', checks: checks, setup: build(tr, e, e - gap(e), ctx.eq), projected: true, need: 'A drop under ' + usd(s.lo7) + ', then a 4h close back above it'};
-      }
-      checks.push([true, 'Traded under the 7-day low (' + usd(hit.ref) + ')'], [true, '4h closed back above it at ' + usd(hit.bar.c) + ', ' + ctTime(hit.bar.t + 4 * H)]);
-      const e = hit.bar.c, st = Math.min(hit.low * 0.999, e - gap(e)), b = build(tr, e, st, ctx.eq);
-      if (s.px <= st) return {state: 'missed', checks: checks, setup: b, need: 'That signal already hit its stop. Wait for a new sweep'};
-      if ((s.px - e) / (b.t1 - e) > 0.4) return {state: 'missed', checks: checks, setup: b, need: 'Price already moved over 40% of the way to target 1. Don\'t chase'};
-      return {state: 'go', checks: checks, setup: b};
-    },
     // buy a down day or a pullback to the weekly VWAP
     dip(tr, m, s, ctx) {
       const d = closed(m.d1, D, ctx.now), last = d[d.length - 1], prev = d[d.length - 2], open = ctx.now >= ms(tr.start);
@@ -94,23 +79,11 @@
       if (ctx.now < e0) return {state: 'wait', checks: checks, setup: b, projected: true, need: 'Buy on ' + tr.entry_label + ', only if price is above the weekly VWAP then'};
       if (ctx.now > e0 + 2 * H) return {state: 'missed', checks: checks, setup: b, need: 'The entry time has passed. Skip it rather than chase'};
       return above ? {state: 'go', checks: checks, setup: b} : {state: 'off', checks: checks, setup: b, projected: true, need: 'Price is under the weekly VWAP, so the rule says skip'};
-    },
-    // short a daily close back under the weekly VWAP after a bounce above it
-    fade(tr, m, s, ctx) {
-      const d = closed(m.d1, D, ctx.now), at = (x) => vwap(m.h1, weekStart(x.t), x.t + D), n = d.length, last = d[n - 1];
-      const under = at(last) != null && last.c < at(last), bounced = d.slice(n - 6, n - 1).some((x) => { const v = at(x); return v != null && x.c > v; });
-      const wks = {}; d.forEach((x) => { if (x.t >= ms(tr.start) - 7 * D) wks[weekStart(x.t)] = x; });
-      const over = ctx.realized != null && Object.keys(wks).some((w) => Number(w) + 7 * D <= ctx.now && wks[w].c > ctx.realized);
-      const gap = Math.max(s.px * tr.min_stop_pct / 100, s.atr4h), b = build(tr, s.px, s.px + gap, ctx.eq), open = ctx.now >= ms(tr.start), fresh = last.t + D > ms(tr.start);
-      const checks = [[bounced, 'A daily close above the weekly VWAP in the last 5 days'], [under, 'Then a daily close back under it'], [!over, 'No weekly close above realized price' + (ctx.realized ? ' (' + usd(ctx.realized) + ')' : '')]];
-      if (over) return {state: 'off', checks: checks, setup: b, projected: true, need: 'Cancelled: a week closed above realized price'};
-      ctx.fired[tr.id] = d.some((x, i) => i > 5 && x.t + D > ms(tr.start) && at(x) != null && x.c < at(x) && d.slice(i - 5, i).some((y) => { const v = at(y); return v != null && y.c > v; }));
-      const go = open && fresh && under && bounced;
-      return {state: go ? 'go' : 'wait', checks: checks, setup: b, projected: !go, need: 'A daily close back under the weekly VWAP after a bounce above it'};
     }
   };
 
   function evaluate(inp) {
+    if (inp.account && inp.account.orders) inp.account.positions.forEach((p) => Object.assign(p, stopInfo(p, inp.account.orders)));
     const R = inp.rules, now = inp.now, A = inp.account || {equity: 0, positions: []}, eq = A.equity || 0, L = R.limits, M = {};
     Object.keys(inp.market).forEach((k) => { M[k] = snapshot(inp.market[k], now, k === 'BTC' ? inp.realized : null); });
     if (M.BTC && inp.realized) M.BTC.realized = Math.round(inp.realized);
@@ -121,7 +94,7 @@
 
     const trades = R.trades.map((tr) => {
       const st = ms(tr.start), en = ms(tr.end), pos = A.positions.find((p) => coinOf(p.coin) === tr.market && (p.size > 0) === (tr.side === 'Long'));
-      const o = {id: tr.id, name: tr.name, market: tr.market, side: tr.side, core: tr.core, window: tr.window, exit: tr.exit, kill: tr.kill, why: tr.why, risk_pct: tr.risk_pct, unit: tr.unit, starts: st, ends: en};
+      const o = {id: tr.id, name: tr.name, market: tr.market, side: tr.side, core: tr.core, window: tr.window, exit: tr.exit, kill: tr.kill, why: tr.why, evidence: tr.evidence || null, risk_pct: tr.risk_pct, unit: tr.unit, starts: st, ends: en};
       const x = rulesFor[tr.rule](tr, inp.market[tr.market], M[tr.market], ctx); Object.assign(o, x);
       if (now >= en) { o.state = 'done'; o.need = 'Window ended'; return o; }
       const exit = tr.rule === 'timed' ? ctx.exit : tr.rule === 'dip' && x.state === 'off' ? 'a daily candle closed under ' + usd(tr.kill_below) : null;
@@ -142,7 +115,9 @@
     const add = (ok, label, value, note) => guard.push({ok: ok, label: label, value: value, note: note || ''});
     add(lev <= L.max_leverage, 'Leverage', lev.toFixed(1) + 'x of ' + L.max_leverage + 'x', lev > L.max_leverage ? 'Over the limit. Cut size to ' + usd(eq * L.max_leverage) + ' total or less' : '');
     const nostop = A.positions.filter((p) => !p.has_stop);
-    add(!nostop.length, 'Stops', A.positions.length ? (nostop.length ? 'missing on ' + nostop.map((p) => coinOf(p.coin)).join(', ') : 'all set') : 'no positions', nostop.length ? 'Place the stop now' : '');
+    add(!nostop.length, 'Stops', A.positions.length ? (nostop.length ? 'missing on ' + nostop.map((p) => coinOf(p.coin) + (p.stop_cover ? ' (only ' + Math.round(p.stop_cover * 100) + '% covered)' : '')).join(', ') : 'all set') : 'no positions', nostop.length ? 'Place the stop now' : '');
+    const lossAt = A.positions.reduce((a, p) => a + (p.stop_loss || 0), 0), lossLim = eq * L.max_risk_pct / 100;
+    if (A.positions.length && !nostop.length && L.max_risk_pct) add(lossAt <= lossLim * 1.05, 'Loss if stopped', usd(lossAt) + ' (limit ' + usd(lossLim) + ')', lossAt > lossLim * 1.05 ? 'Cut size or move the stop closer' : '');
     add(A.positions.length <= L.max_open, 'Open trades', A.positions.length + ' of ' + L.max_open);
     if (pnl) {
       add(pnl.day > dayLim, 'Today', (pnl.day < 0 ? '−' : '+') + usd(Math.abs(pnl.day)) + ' (limit −' + usd(-dayLim) + ')', pnl.day <= dayLim ? 'Stop trading until tomorrow' : '');
@@ -166,5 +141,5 @@
     else call = 'No plan trade right now. ' + phase.call;
     return {asof: new Date(now).toISOString(), asof_ct: ctTime(now), call: call, tone: bad.length ? 'bad' : go.length ? 'go' : 'wait', phase: phase, equity: eq, market: M, trades: trades, guard: guard, next_event: next ? {label: next.label, at_ct: ctTime(next.t)} : null, live: live.length};
   }
-  return {evaluate: evaluate, snapshot: snapshot, atr: atr, vwap: vwap};
+  return {evaluate: evaluate, snapshot: snapshot, stopInfo: stopInfo, atr: atr, vwap: vwap};
 });

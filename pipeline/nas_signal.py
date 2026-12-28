@@ -16,6 +16,8 @@ for i in range(200, len(c)):
     if not op and rsi[i] < 10: op = {"i": i, "date": k[i][0], "px": c[i], "tier": "double size" if rsi[i] < 5 and c[i] < sma(i, 200) else "normal size"}
 n = len(c) - 1
 row = {"date": k[n][0], "close": round(c[n], 2), "rsi2": round(rsi[n], 1), "sma5": round(sma(n, 5), 1), "sma200": round(sma(n, 200), 1), "above_200d": c[n] > sma(n, 200),
+       "trigger_close": round(c[n] + ad - 9 * au, 1) if c[n] + ad - 9 * au < c[n] + ad else None,   # the next close under this puts RSI(2) under 10
+       "exit_close": round(sum(c[n - 3:n + 1]) / 4, 1), "stop": round(op["px"] * 0.88, 1) if op else None, "days": n - op["i"] if op else None, "new": bool(op and op["i"] == n),
        "in_trade": bool(op), "entry_date": op["date"] if op else None, "entry": op["px"] if op else None, "size": op["tier"] if op else None,
        "status": (f"In a long since {op['date']} at {op['px']:,.0f} ({op['tier']})" if op else "No signal")}
 json.dump({"rows": [row], "meta": [{"label": "Source", "value": f"FRED NASDAQ100 closes to {k[n][0]}"}]}, open(sys.argv[2] + "/nas_signal.json", "w"))

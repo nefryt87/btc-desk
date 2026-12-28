@@ -46,6 +46,7 @@ dash.calc('plan_now', {
       const d = el('details', 'pn-d'); d.dataset.id = t.id; d.open = openIds.has(t.id); d.append(el('summary', null, far ? 'Example numbers, trigger and exit' : 'Trigger, exit and reason')); if (far) d.append(g, note);
       const ul = el('ul'); t.checks.forEach((k) => ul.append(el('li', k[0] ? 'ok' : 'no', (k[0] ? '✓ ' : '○ ') + k[1]))); d.append(ul);
       d.append(el('p', null, 'Exit: ' + t.exit), el('p', null, 'Cancel if: ' + t.kill + '.'), el('p', null, 'Why it\'s here: ' + t.why)); c.append(d);
+      if (t.evidence) { const v = el('div', 'pn-ev' + (/^Unproven/.test(t.evidence.grade) ? ' weak' : '')); v.append(el('b', null, 'Track record: ' + t.evidence.grade.toLowerCase()), el('span', null, t.evidence.text)); d.before(v); }
       box.append(c);
     });
   });
@@ -63,10 +64,38 @@ dash.calc('plan_now', {
       m.levels.forEach((l) => { if (!done && l.side === 'below') here(); const li = el('li', l.side); li.append(el('span', null, l.name), el('b', null, usd(l.px)), el('em', null, SM.pct((l.px / m.px - 1) * 100) + '%')); ul.append(li); });
       if (!done) here();
       c.append(ul, el('div', 'pn-atr', 'Typical move: ' + usd(m.atr4h) + ' per 4h candle, ' + usd(m.atrD) + ' a day'));
-      if (m.realized) { const g = (m.px / m.realized - 1) * 100, r = el('div', 'pn-real ' + (g >= 0 ? 'up' : 'dn')); r.append(el('b', null, 'Realized price ' + usd(m.realized)), el('span', null, 'The average on-chain cost of all coins. Price is ' + Math.abs(g).toFixed(1) + '% ' + (g >= 0 ? 'above' : 'below') + ' it. A weekly close above it (Sunday, 6 pm CT) ends the plan\'s BTC shorts.')); ul.before(r); }
-      if (k === 'XYZ100') { const n = dash.data('nas_signal'); if (n.status === 'ok' && n.data[0]) { const x = n.data[0]; c.append(el('div', 'pn-atr', 'NQ Snapback (your own system, outside this plan): ' + x.status + '. RSI(2) ' + x.rsi2 + ' at the ' + SM.fmtDay(SM.parse(x.date)) + ' close; it buys under 10.')); } }
+      if (m.realized) { const g = (m.px / m.realized - 1) * 100, r = el('div', 'pn-real ' + (g >= 0 ? 'up' : 'dn')); r.append(el('b', null, 'Realized price ' + usd(m.realized)), el('span', null, 'The average on-chain cost of all coins. Price is ' + Math.abs(g).toFixed(1) + '% ' + (g >= 0 ? 'above' : 'below') + ' it. Below it, the average holder is at a loss, which is where past bear markets bottomed over months, not days.')); ul.before(r); }
       box.append(c);
     });
+  });
+
+  // tested signals outside the plan
+  dash.draw('sg-cards', (box) => {
+    const N = dash.data('nas_signal'), K = dash.data('daily3'), P = dash.data('plan_now'), A = dash.data('hl_account');
+    if (N.status !== 'ok') { box.textContent = 'Loading…'; return; }
+    const eqr = A.status === 'ok' ? A.data.find((r) => r.kind === 'equity') : null, eq = eqr ? eqr.value : 0, openIds = new Set(Array.from(box.querySelectorAll('details[open]')).map((d) => d.dataset.id)), out = [];
+    const card = (id, name, st, cls, meta, need, vals, ev, weak, rules) => {
+      const c = el('article', 'pn-t long ' + cls), h = el('div', 'pn-th'); h.append(el('h3', null, name), el('span', 'pn-st ' + cls, st)); c.append(h, el('div', 'pn-tm', meta), el('p', 'pn-need', need));
+      const g = el('div', 'pn-lv'); vals.forEach(([k, v, x]) => { const b = el('div'); b.append(el('div', 'pn-k', k), el('div', 'pn-v ' + (x || ''), v)); g.append(b); }); c.append(g);
+      const v = el('div', 'pn-ev' + (weak ? ' weak' : '')); v.append(el('b', null, ev[0]), el('span', null, ev[1])); c.append(v);
+      const d = el('details', 'pn-d'); d.dataset.id = id; d.open = openIds.has(id); d.append(el('summary', null, 'Rules')); rules.forEach((x) => d.append(el('p', null, x))); c.append(d); out.push(c);
+    };
+    const q = N.data[0], xy = P.status === 'ok' && P.data ? P.data.market.XYZ100.px : null, e = q.in_trade ? q.entry : q.trigger_close, u = eq && e ? eq * 0.01 / (0.12 * e) : null, f3 = d3.format('.3f');
+    card('snap', 'NQ Snapback', q.in_trade ? (q.new ? 'Buy signal' : 'In a trade') : 'Waiting', q.in_trade ? 'go' : 'wait', 'Long XYZ100 · your own system · last Nasdaq close ' + SM.fmtDay(SM.parse(q.date)),
+      q.in_trade ? 'Exit on a Nasdaq close above ' + usd(q.exit_close) + ', or after 10 sessions (day ' + q.days + ' now)' : 'A Nasdaq close under ' + usd(q.trigger_close) + ' at the next session would trigger it' + (xy ? ', ' + Math.abs((q.trigger_close / xy - 1) * 100).toFixed(1) + '% ' + (q.trigger_close < xy ? 'below' : 'above') + ' the price now' : ''),
+      [['RSI(2)', String(q.rsi2)], [q.in_trade ? 'Entry' : 'Entry if triggered', usd(e)], ['Stop (12%)', usd(e * 0.88), 'neg'], ['Size at 1% risk', u ? f3(u) + ' units' : '—']],
+      ['Track record: held up out of sample', '509 trades since 1986, after costs: average +0.76%, 69% won. On 2010–2026, after the rules were set: 194 trades, +0.61%. The worst trade lost 23.6%, in the early years.'], false,
+      ['Buy when RSI(2) on Nasdaq-100 closes is under 10. Double size when it is under 5 and the index is below its 200-day average.', 'Sell on a close above the 5-day average, or after 10 sessions. The stop is 12% under the entry.', 'With a stop that wide, 1% risk is a small position, so a typical win adds well under 0.1% to the account. It counts as a second Nasdaq trade if the January long is open.']);
+    if (K.status === 'ok' && K.data) {
+      const R = K.data.map((r) => ({coin: r.coin, x: SignalEngine.breakout(r.k, Date.now(), r.k[r.k.length - 1].c)})).filter((r) => r.x), done = R.reduce((a, r) => a.concat(r.x.paper), []), act = R.filter((r) => r.x.state !== 'wait'), sig = R.some((r) => r.x.state === 'signal');
+      const avg = done.length ? done.reduce((a, t) => a + t.r, 0) / done.length : null, dt = (t) => new Date(t).toLocaleDateString('en-US', {timeZone: 'UTC', month: 'short', day: 'numeric'});
+      card('brk', '20-day breakout', sig ? 'New paper signal' : act.length ? 'Paper trade open' : 'Waiting', sig ? 'warn' : 'later', 'Long BTC, ETH, SOL · paper only, don\'t trade it yet · daily close at 6 pm CT',
+        R.map((r) => r.coin + (r.x.state === 'wait' ? ': needs a daily close above ' + usd(r.x.trigger) + ' (' + r.x.away.toFixed(1) + '% away)' : ': long from ' + usd(r.x.entry) + ' on ' + dt(r.x.since) + ', exit on a daily close under ' + usd(r.x.exit))).join('. ') + '.',
+        R.map((r) => [r.coin + ' stop' + (r.x.state === 'wait' ? ' if triggered' : ''), usd(r.x.stop), 'neg']).concat([['Paper score', done.length + ' of 20' + (avg == null ? '' : ', ' + (avg >= 0 ? '+' : '−') + Math.abs(avg).toFixed(2) + 'R avg')]]),
+        ['Track record: passed, but lumpy', '134 trades since 2016, after costs and funding: average +11.7%, but only 43% won. Most of the profit came from 2017, 2020 and 2023. It lost a little in 2025 and 2026.'], true,
+        ['Buy a daily close above the highest high of the previous 20 days. Stop two daily ATRs under the entry.', 'Sell on a daily close under the lowest low of the previous 10 days.', 'Paper trades count from Dec 28, 2026. After 20 finished ones it gets a review before any real money.']);
+    }
+    box.replaceChildren(...out);
   });
 
   dash.draw('pn-review', (tb) => {

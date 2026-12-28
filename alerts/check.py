@@ -106,6 +106,16 @@ def plan_events(p, seen, now_ms):
             cur[k] = "sent"
             if seen.get(k) != "sent": msgs.append(f"⏰ <b>Coming up: {t['name']}</b>\n{t['need']}")
         elif k in seen: cur[k] = seen[k]
+    # tested signals outside the plan: NQ Snapback (his system) and the 20-day breakout (paper only)
+    q = p.get("nq_snapback") or {}; k = "snapback"; cur[k] = f"in {q.get('entry_date')}" if q.get("in_trade") else "flat"
+    if q and cur[k] != seen.get(k):
+        if q.get("new"): msgs.append(f"🟢 <b>NQ Snapback: buy signal</b>\nRSI(2) closed at {q['rsi2']}. {q['size'].capitalize()}, entry about {f(q['entry'])}, stop {f(q['stop'])}. Exit on a close above the 5-day average or after 10 sessions")
+        elif not q.get("in_trade") and str(seen.get(k, "")).startswith("in "): msgs.append("🔴 <b>NQ Snapback: exit</b>\nThe exit rule was met at the last Nasdaq close")
+    for s in p.get("signals") or []:
+        k = "signal:" + s["id"]; cur[k] = f"in {s['since']}" if s.get("since") else "wait"
+        if cur[k] != seen.get(k):
+            if s["state"] == "signal": msgs.append(f"📝 <b>Paper signal: {s['coin']} 20-day breakout</b>\nEntry {f(s['entry'])}, stop {f(s['stop'])}. Track it, don't trade it yet")
+            elif s["state"] == "wait" and str(seen.get(k, "")).startswith("in "): msgs.append(f"📝 <b>Paper exit: {s['coin']} 20-day breakout</b>")
     for g in p.get("guard", []):
         if g["label"] == "Stops": continue                     # the no-stop warning below covers it
         k = "guard:" + g["label"]; cur[k] = "ok" if g["ok"] else "bad"
@@ -160,9 +170,9 @@ def check():
             label = {"above": "hit", "below": "hit", "close_above": "closed above", "close_below": "closed below"}[side]
             msgs.append(f"🔔 <b>{name} {label} {fmt(lvl)}</b>\n{how}\n{a.get('note', '')}".strip())
     # the plan itself: entries, exits, cancellations and broken risk limits, from the same engine as the site
-    plan_new = None
+    plan_new = status = None
     try:
-        pm, plan_new = plan_events(plan_status(), st.get("plan", {}), now); msgs += pm
+        status = plan_status(); pm, plan_new = plan_events(status, st.get("plan", {}), now); msgs += pm
     except Exception as e:
         print("::warning title=Plan check failed::" + str(e)[:200])
     # positions without a stop: warn once per position
@@ -171,9 +181,11 @@ def check():
         live = set()
         for p in acc["positions"]:
             key = f"{p['coin']}:{'L' if p['size'] > 0 else 'S'}:{p['entry']}"; live.add(key)
+            for q in (status or {}).get("positions", []):          # the engine also checks that the stop covers the whole size
+                if q["coin"] == p["coin"]: p["stop"] = q.get("has_stop", p["stop"])
             if not p["stop"] and key not in seen:
                 lev = abs(p["value"]) / acc["equity"] if acc["equity"] else 0
-                msgs.append(f"⚠️ <b>No stop on {p['coin'].replace('xyz:', '')}</b>\n{'Long' if p['size'] > 0 else 'Short'} {abs(p['size'])} @ {fmt(p['entry'])}, {lev:.1f}x, uPnL {p['upnl']:+,.0f}. Liq {fmt(float(p['liq'])) if p['liq'] else 'none'}.")
+                msgs.append(f"⚠️ <b>No full stop on {p['coin'].replace('xyz:', '')}</b>\n{'Long' if p['size'] > 0 else 'Short'} {abs(p['size'])} @ {fmt(p['entry'])}, {lev:.1f}x, uPnL {p['upnl']:+,.0f}. Liq {fmt(float(p['liq'])) if p['liq'] else 'none'}.")
                 warned[key] = now
         for k in list(seen):
             if k not in live: del seen[k]
