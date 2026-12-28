@@ -71,8 +71,8 @@ dash.calc('plan_now', {
 
   // tested signals outside the plan
   dash.draw('sg-cards', (box) => {
-    const N = dash.data('nas_signal'), K = dash.data('daily3'), P = dash.data('plan_now'), A = dash.data('hl_account');
-    if (N.status !== 'ok') { box.textContent = 'Loading…'; return; }
+    const K = dash.data('daily3'), P = dash.data('plan_now'), A = dash.data('hl_account');
+    if (K.status !== 'ok') { if (!box.children.length) box.textContent = 'Loading…'; return; }
     const eqr = A.status === 'ok' ? A.data.find((r) => r.kind === 'equity') : null, eq = eqr ? eqr.value : 0, openIds = new Set(Array.from(box.querySelectorAll('details[open]')).map((d) => d.dataset.id)), out = [];
     const card = (id, name, st, cls, meta, need, vals, ev, weak, rules) => {
       const c = el('article', 'pn-t long ' + cls), h = el('div', 'pn-th'); h.append(el('h3', null, name), el('span', 'pn-st ' + cls, st)); c.append(h, el('div', 'pn-tm', meta), el('p', 'pn-need', need));
@@ -80,12 +80,6 @@ dash.calc('plan_now', {
       const v = el('div', 'pn-ev' + (weak ? ' weak' : '')); v.append(el('b', null, ev[0]), el('span', null, ev[1])); c.append(v);
       const d = el('details', 'pn-d'); d.dataset.id = id; d.open = openIds.has(id); d.append(el('summary', null, 'Rules')); rules.forEach((x) => d.append(el('p', null, x))); c.append(d); out.push(c);
     };
-    const q = N.data[0], xy = P.status === 'ok' && P.data ? P.data.market.XYZ100.px : null, e = q.in_trade ? q.entry : q.trigger_close, u = eq && e ? eq * 0.01 / (0.12 * e) : null, f3 = d3.format('.3f');
-    card('snap', 'NQ Snapback', q.in_trade ? (q.new ? 'Buy signal' : 'In a trade') : 'Waiting', q.in_trade ? 'go' : 'wait', 'Long XYZ100 · your own system · last Nasdaq close ' + SM.fmtDay(SM.parse(q.date)),
-      q.in_trade ? 'Exit on a Nasdaq close above ' + usd(q.exit_close) + ', or after 10 sessions (day ' + q.days + ' now)' : 'A Nasdaq close under ' + usd(q.trigger_close) + ' at the next session would trigger it' + (xy ? ', ' + Math.abs((q.trigger_close / xy - 1) * 100).toFixed(1) + '% ' + (q.trigger_close < xy ? 'below' : 'above') + ' the price now' : ''),
-      [['RSI(2)', String(q.rsi2)], [q.in_trade ? 'Entry' : 'Entry if triggered', usd(e)], ['Stop (12%)', usd(e * 0.88), 'neg'], ['Size at 1% risk', u ? f3(u) + ' units' : '—']],
-      ['Track record: held up out of sample', '509 trades since 1986, after costs: average +0.76%, 69% won. On 2010–2026, after the rules were set: 194 trades, +0.61%. The worst trade lost 23.6%, in the early years.'], false,
-      ['Buy when RSI(2) on Nasdaq-100 closes is under 10. Double size when it is under 5 and the index is below its 200-day average.', 'Sell on a close above the 5-day average, or after 10 sessions. The stop is 12% under the entry.', 'With a stop that wide, 1% risk is a small position, so a typical win adds well under 0.1% to the account. It counts as a second Nasdaq trade if the January long is open.']);
     if (K.status === 'ok' && K.data) {
       const R = K.data.map((r) => ({coin: r.coin, x: SignalEngine.breakout(r.k, Date.now(), r.k[r.k.length - 1].c)})).filter((r) => r.x), done = R.reduce((a, r) => a.concat(r.x.paper), []), act = R.filter((r) => r.x.state !== 'wait'), sig = R.some((r) => r.x.state === 'signal');
       const avg = done.length ? done.reduce((a, t) => a + t.r, 0) / done.length : null, dt = (t) => new Date(t).toLocaleDateString('en-US', {timeZone: 'UTC', month: 'short', day: 'numeric'});

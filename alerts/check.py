@@ -111,6 +111,12 @@ def plan_events(p, seen, now_ms):
     if q and cur[k] != seen.get(k):
         if q.get("new"): msgs.append(f"🟢 <b>NQ Snapback: buy signal</b>\nRSI(2) closed at {q['rsi2']}. {q['size'].capitalize()}, entry about {f(q['entry'])}, stop {f(q['stop'])}. Exit on a close above the 5-day average or after 10 sessions")
         elif not q.get("in_trade") and str(seen.get(k, "")).startswith("in "): msgs.append("🔴 <b>NQ Snapback: exit</b>\nThe exit rule was met at the last Nasdaq close")
+    for s in p.get("nas_setups") or []:
+        if s["id"] == "SNAP": continue                         # covered above
+        k = "nas:" + s["id"]; cur[k] = f"in {s['since']}" if s.get("since") else "flat"
+        if cur[k] != seen.get(k):
+            if s["state"] == "signal": msgs.append(f"🟢 <b>Nasdaq setup: {s['name']}</b>\nEntry about {f(s['entry'])}, stop {f(s['stop'])}, {s['risk_pct']}% risk. Outside the plan, one Nasdaq position at most")
+            elif s["state"] == "wait" and str(seen.get(k, "")).startswith("in "): msgs.append(f"🔴 <b>Nasdaq exit: {s['name']}</b>\nThe exit rule was met at the last close")
     for s in p.get("signals") or []:
         k = "signal:" + s["id"]; cur[k] = f"in {s['since']}" if s.get("since") else "wait"
         if cur[k] != seen.get(k):

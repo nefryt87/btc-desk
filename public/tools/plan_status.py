@@ -39,9 +39,10 @@ inp = {"rules": site("plan_rules")[0], "market": {"BTC": market("BTC"), "XYZ100"
 with tempfile.TemporaryDirectory() as d:
     open(d + "/e.js", "wb").write(get(f"{SITE}/js/plan-engine.js")); json.dump(inp, open(d + "/i.json", "w"))
     open(d + "/s.js", "wb").write(get(f"{SITE}/js/signal-engine.js"))
+    open(d + "/n.js", "wb").write(get(f"{SITE}/js/nas-engine.js")); open(d + "/nd.json", "wb").write(get(f"{SITE}/data/nas_daily.json"))
     k = {c: [{"t": x["t"], **{f: float(x[f]) for f in "ohlc"}} for x in hl({"type": "candleSnapshot", "req": {"coin": c, "interval": "1d", "startTime": now - 300 * 24 * H, "endTime": now}})] for c in ("BTC", "ETH", "SOL")}
     json.dump(k, open(d + "/k.json", "w"))
-    js = "const E=require('./e.js'),S=require('./s.js'),i=require('./i.json'),k=require('./k.json'),r=E.evaluate(i);r.positions=i.account.positions;r.signals=Object.keys(k).map((c)=>Object.assign({id:'BREAKOUT-'+c,coin:c,paper_only:true},S.breakout(k[c],i.now,k[c][k[c].length-1].c)));console.log(JSON.stringify(r))"
+    js = "const E=require('./e.js'),S=require('./s.js'),i=require('./i.json'),k=require('./k.json'),r=E.evaluate(i);r.positions=i.account.positions;r.signals=Object.keys(k).map((c)=>Object.assign({id:'BREAKOUT-'+c,coin:c,paper_only:true},S.breakout(k[c],i.now,k[c][k[c].length-1].c)));const X=i.market.XYZ100,n=require('./n.js').run({daily:require('./nd.json').rows,m15:null,h1:X.h1,px:X.px,vix:null,now:i.now});r.nas_setups=n.setups.map((s)=>({id:s.id,name:s.name,state:s.state,would_trigger_now:!!s.would,need:s.need,entry:s.entry,stop:s.stop,risk_pct:s.risk,since:s.since||null}));r.nas_last_session=n.last.d;console.log(JSON.stringify(r))"
     r = json.loads(subprocess.run(["node", "-e", js], check=True, capture_output=True, text=True, cwd=d).stdout)
 if "--save" in sys.argv: json.dump(inp, open("plan_input.json", "w"))
 t0 = time.strftime("%Y-%m-%d", time.gmtime(ct / 1000))

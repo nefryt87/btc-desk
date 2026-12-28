@@ -8,6 +8,7 @@
   const WALLET = '0xD6c315Baff6A0dAE85fce70A001C7445a86e9028';
   const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('btcdesk:' + k)); localStorage.setItem('btcdesk:' + k, JSON.stringify(v)); } catch (e) { return null; } };
 
+  const LIVE_KINDS = ['call', 'account', 'market', 'daily', 'm15'];
   const sources = {};      // id -> {kind, url | call}
   const state = {};        // id -> {status, data, message, meta, columns, refreshing, truncated}
   const loaders = {};      // id -> fn({answer})
@@ -47,11 +48,12 @@
       const px = +ctx[meta.universe.findIndex((u) => u.name === coin)].markPx;
       const [h1, h4, d1] = await Promise.all([candles('1h', 400, coin), candles('4h', 200, coin), candles('1D', 60, coin)]);
       const ago = h1.find((k) => k.t >= Date.now() - 24 * 3600e3);
-      return {px, chg24: ago ? (px / ago.o - 1) * 100 : null, h1, h4, d1};
+      return {px: (Date.now() - Live.at < 10e3 && Live.px[coin.replace('xyz:', '')]) || px, open24: ago ? ago.o : null, chg24: ago ? (px / ago.o - 1) * 100 : null, h1, h4, d1};
     };
     const [BTC, XYZ100] = await Promise.all([one('BTC'), one('xyz:XYZ100')]);
     return [{BTC, XYZ100}];
   }
+  const m15 = async () => { const [BTC, XYZ100] = await Promise.all([candles('15m', 300, 'BTC'), candles('15m', 300, 'xyz:XYZ100')]); return [{BTC, XYZ100}]; };
   const daily = async () => Promise.all(['BTC', 'ETH', 'SOL'].map(async (coin) => ({coin: coin, k: await candles('1D', 300, coin)})));
   async function callAnswer(call) {
     if (call.tool === 'get_candlestick') {
@@ -87,6 +89,8 @@
         const doc = LS('doc:' + src.path); rows = doc ? [doc] : [];
       } else if (src.kind === 'market') {
         rows = await market();
+      } else if (src.kind === 'm15') {
+        rows = await m15();
       } else if (src.kind === 'daily') {
         rows = await daily();
       } else if (src.kind === 'account') {
@@ -98,7 +102,7 @@
     } catch (e) {
       console.error('[dash] ' + id, e);
       state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: false}) : empty('error', String(e.message || e));
-      if (['call', 'account', 'market', 'daily'].indexOf(src.kind) >= 0 && !(prev && prev.status === 'ok')) setTimeout(() => load(id), 10e3);
+      if (LIVE_KINDS.indexOf(src.kind) >= 0 && !(prev && prev.status === 'ok')) setTimeout(() => load(id), 10e3);
     }
     ver++; schedule();
   }
@@ -204,6 +208,34 @@
     window.__DEFAULT_PARAMS__ = defaults || {};
     params = Object.assign({}, defaults || {}, LS('params') || {});
   };
+  // ---------- streaming prices ----------
+  // Hyperliquid's websocket sends every price change. If it can't connect, prices are read every 5 seconds instead.
+  const NAMES = {'BTC': 'BTC', 'xyz:XYZ100': 'XYZ100', 'xyz:VIX': 'VIX'}, fns = [];
+  const Live = window.Live = {px: {}, ctx: {}, at: 0, mode: 'poll', on: (f) => fns.push(f)};
+  let ws = null, retry = 2000, touched = 0, lastDraw = 0;
+  function price(coin, px, ctx) {
+    const k = NAMES[coin]; if (!k || !(px > 0)) return; Live.px[k] = px; if (ctx) Live.ctx[k] = {funding: +ctx.funding, oi: +ctx.openInterest}; if (k !== 'VIX') Live.at = Date.now();
+    const m = state.market && state.market.status === 'ok' ? state.market.data[0][k] : null, q = state.m15 && state.m15.status === 'ok' ? state.m15.data[0][k] : null;
+    if (m) { m.px = px; if (m.open24) m.chg24 = (px / m.open24 - 1) * 100; }
+    const put = (c, len) => { const x = c && c[c.length - 1]; if (x && Date.now() < x.t + len) { x.c = px; x.h = Math.max(x.h, px); x.l = Math.min(x.l, px); } };
+    if (m) { put(m.h1, 3600e3); put(m.h4, 4 * 3600e3); put(m.d1, 864e5); } put(q, 15 * 60e3);
+    fns.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
+  }
+  function connect() {
+    try { ws = new WebSocket('wss://api.hyperliquid.xyz/ws'); } catch (e) { return; }
+    ws.onopen = () => { retry = 2000; Object.keys(NAMES).forEach((coin) => ws.send(JSON.stringify({method: 'subscribe', subscription: {type: 'activeAssetCtx', coin: coin}}))); };
+    ws.onmessage = (e) => { try { const j = JSON.parse(e.data); if (j.channel === 'activeAssetCtx') { Live.mode = 'stream'; price(j.data.coin, +j.data.ctx.markPx, j.data.ctx); } } catch (x) {} };
+    ws.onclose = () => { Live.mode = 'poll'; setTimeout(connect, retry); retry = Math.min(60e3, retry * 2); };
+  }
+  async function poll() {
+    if (document.hidden || Date.now() - Live.at < 8000) return;
+    try { for (const dex of ['', 'xyz']) { const r = await ask(JSON.stringify({type: 'allMids', dex}), 3); Object.keys(NAMES).forEach((c) => { if (r[c] && c.includes(':') === !!dex) price(c, +r[c]); }); } } catch (e) {}
+  }
+  if (document.currentScript) document.addEventListener('DOMContentLoaded', () => { connect(); poll(); setInterval(poll, 5000); setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); }, 40e3); });
+  // redraw what depends on price every few seconds, but never under a finger
+  document.addEventListener('pointerdown', () => { touched = Date.now(); });
+  Live.on(() => { const now = Date.now(); if (document.hidden || now - lastDraw < 4000 || now - touched < 1500) return; lastDraw = now; ver++; ['pn-call', 'pn-trades', 'pn-mkts', 'lv-call', 'lv-pos', 'lv-setups', 'lv-list', 'lv-plan', 'lv-chart', 'lv-levels', 'lv-tf', 'lv-trend', 'lv-bounce', 'lv-score'].forEach(runDraw); });
+
   // how old the daily data is, and a reload when a newer build is out. A fresh build can still carry an old source, so each source's own date is checked too
   function stamp() {
     const el = document.getElementById('site-stamp'); if (!el) return;
@@ -211,7 +243,7 @@
     const at = new Date(el.getAttribute('data-built')).toLocaleString('en-US', {timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
     const old = (window.__DATA_ASOF__ || []).filter((s) => (Date.now() - Date.parse(s.date)) / 864e5 > s.max_days).map((s) => s.name + ' is from ' + new Date(s.date).toLocaleDateString('en-US', {timeZone: 'UTC', month: 'short', day: 'numeric'}));
     el.classList.toggle('stale', h > 14 || old.length > 0);
-    el.textContent = (h > 14 ? '⚠ Daily data is ' + Math.round(h) + ' h old (built ' : 'Daily data built ' + (h < 1 ? 'under an hour' : Math.round(h) + ' h') + ' ago (') + at + ' CT) · prices, VWAPs and account are live' + (old.length ? ' · ⚠ ' + old.join(', ') : '');
+    el.textContent = (h > 14 ? '⚠ Daily data is ' + Math.round(h) + ' h old (built ' : 'Daily data built ' + (h < 1 ? 'under an hour' : Math.round(h) + ' h') + ' ago (') + at + ' CT) · prices, setups, levels and account are live' + (old.length ? ' · ⚠ ' + old.join(', ') : '');
   }
   async function newer() {
     stamp();
@@ -227,5 +259,5 @@
   setInterval(newer, 10 * 60e3);
   window.addEventListener('resize', () => schedule());
   // live sources refresh every 60 s while the tab is visible
-  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (['call', 'account', 'market', 'daily'].indexOf(sources[id].kind) >= 0) { if (state[id]) load(id); } }); }, 60e3);
+  setInterval(() => { if (document.hidden) return; Object.keys(sources).forEach((id) => { if (LIVE_KINDS.indexOf(sources[id].kind) >= 0) { if (state[id]) load(id); } }); }, 60e3);
 })();

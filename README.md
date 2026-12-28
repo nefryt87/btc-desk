@@ -62,3 +62,4 @@ python3 alerts/check.py --daily     # prints the morning report if no Telegram s
 - BTC seasonal days are UTC days, so each one starts at 6 pm Central the evening before. The plan and Nasdaq dates use Central time.
 - Signals outside the plan come from `public/js/signal-engine.js` (20-day breakout, paper only) and `pipeline/nas_signal.py` (NQ Snapback). The page, `plan_status.py` and the alert bot share them. `python3 tests/alerts_test.py` checks the alerts.
 - The line at the top of the page turns orange when a data source is old, even if the build itself is new.
+- `nasdaq.html` and `btc.html` are the live desks. Prices stream from Hyperliquid's websocket (every 5 seconds if it drops). `public/js/nas-engine.js` evaluates the tested Nasdaq setups and the scorecard from `nas_daily.json` plus XYZ100 candles, so it doesn't wait for the data refresh. `node tests/nas-engine.test.js` checks it against the backtest.

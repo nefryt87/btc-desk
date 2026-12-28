@@ -12,4 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/plan-engine.test.js
+      - run: node tests/nas-engine.test.js
       - run: python3 tests/alerts_test.py

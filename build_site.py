@@ -10,7 +10,7 @@ FILES = ("accumulation_backtest accumulation_plan backtest balanced_price cluste
          "confluence_weeks cycles day_swings days events extremes funding levels leverage_study macro "
          "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits "
          "projection quarters roadmap scorecard season_days seasonal_v2 technicals valuation valuation_history "
-         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_days nas_windows nas_months nas_if nas_trade nas_facts season_track season_tests").split()
+         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_daily nas_days nas_windows nas_months nas_if nas_trade nas_facts season_track season_tests").split()
 CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"})}
 for tf, ids in (("15m", ["ltf_15m"]), ("1h", ["ltf_1h", "vwap_1h"]), ("4h", ["ltf_4h", "vwap_4h"]), ("1D", ["ltf_1d", "vwap_1d"]), ("7D", ["ltf_1w"])):
     for i in ids: CALLS[i] = ("get_candlestick", {"instrument_name": "BTC_USD", "timeframe": tf})
@@ -29,6 +29,7 @@ for n, (tool, args) in CALLS.items(): sources[n] = {"kind": "call", "call": {"to
 sources["hl_account"] = {"kind": "account"}
 sources["market"] = {"kind": "market"}
 sources["daily3"] = {"kind": "daily"}
+sources["m15"] = {"kind": "m15"}
 if missing: sys.exit("missing datasets: " + ", ".join(missing))
 
 row0 = lambda n: json.load(open(os.path.join(PUB, 'data', n + '.json')))['rows']
@@ -84,4 +85,26 @@ def page(name, title, html):
     open(os.path.join(PUB, name), 'w').write(h + html + "\n</div></body></html>\n")
 page('index.html', 'BTC + Nasdaq trading desk', main)
 page('research.html', 'Research · BTC + Nasdaq desk', body[:k] + rhead + re.sub(r"<div class='rs-h' id='research'>.*?</div>", '', body[l:], count=1, flags=re.S))
+
+# ---- live pages: one market each, everything computed in the browser from streaming prices ----
+style = re.search(r"<style>.*?</style>", body, re.S).group(0)
+js = lambda *n: ''.join("<script src='js/" + x + ".js?v=" + version + "'></script>" for x in n)
+def live(name, mkt, title, extra_nav, blocks):
+    h = head.replace('<title>BTC + Nasdaq trading desk</title>', '<title>' + title + ' live desk</title>').replace('<body>', '<body data-page="live" data-mkt="' + mkt + '">')
+    other = ('btc.html', 'BTC') if mkt == 'XYZ100' else ('nasdaq.html', 'Nasdaq')
+    top = ("<div class='dk lv'><nav class='dk-nav' aria-label='Pages'><a href='index.html' class='nav-hot'>← Plan</a><a href='" + other[0] + "' class='nav-hot'>" + other[1] + " live</a><a href='#setups'>Setups</a><a href='#chart'>Chart</a><a href='#levels'>Levels</a>" + extra_nav + "</nav>"
+        "<section class='dk-card' id='price'><div class='lv-top'><h1 class='lv-name'>" + title + "</h1><span id='lv-beat' class='lv-beat'>Connecting…</span></div><div class='lv-px' id='lv-px'>—</div><div class='lv-sub'><b id='lv-chg'>—</b><span id='lv-fund'></span><span id='lv-sess'></span></div>"
+        "<div data-draw='lv-call' class='pn-call' style='min-height:64px'></div><div data-draw='lv-pos'></div></section>")
+    chart = ("<section class='dk-card' id='chart'><h2 class='dk-h2'>Chart</h2><div class='lv-tfs' role='group' aria-label='Timeframe'>" + ''.join("<button type='button' data-tf='" + t + "'" + (" class='on' aria-pressed='true'" if t == '1h' else " aria-pressed='false'") + ">" + t + "</button>" for t in ('15m', '1h', '4h', '1D')) + "</div>"
+        "<div data-draw='lv-chart' style='min-height:300px'></div><p class='dk-sub'>Yellow is the weekly VWAP. Times are Central.</p></section>")
+    levels = "<section class='dk-card' id='levels'><h2 class='dk-h2'>Levels around price</h2><p class='dk-note'>Recalculated as price moves. These are places to watch, not trades.</p><div data-draw='lv-levels' style='min-height:300px'></div></section>"
+    tf = ("<section class='dk-card' id='trend'><h2 class='dk-h2'>Trend by timeframe</h2><p class='dk-note'>Context only. Trading 4h Heikin-Ashi flips on their own lost money in testing.</p><div class='dk-tw'><table class='dk-table lv-t'><thead><tr><th>Candles</th><th>Trend</th><th>RSI(14)</th><th>HA + 5 EMA</th></tr></thead><tbody data-draw='lv-tf'></tbody></table></div><p class='dk-sub'>Up means price is over the 20 EMA and the 20 is over the 50. Down is the reverse.</p></section>")
+    open(os.path.join(PUB, name), 'w').write(h + style + top + blocks.replace('<!--CHART-->', chart).replace('<!--LEVELS-->', levels).replace('<!--TF-->', tf) + "<p class='dk-sub'>Read-only. Past results can fail to repeat. Not financial advice.</p></div>" + js('desk-core', 'plan-engine', 'signal-engine', 'nas-engine', 'desk-plan', 'desk-live') + "\n</div></body></html>\n")
+live('nasdaq.html', 'XYZ100', 'Nasdaq (XYZ100)', "<a href='#trend'>Trend</a><a href='#score'>Scorecard</a>",
+    "<section class='dk-card' id='setups'><h2 class='dk-h2'>Setups</h2><h3 class='dk-h3'>In the plan</h3><div class='pn-ts' data-draw='lv-plan' style='min-height:200px'></div><h3 class='dk-h3'>Tested, outside the plan</h3><p class='dk-note'>Each one passed a test on up to 41 years of prices. They all buy, because every Nasdaq short that was tested failed. Three of them buy the same dips, so hold one Nasdaq position at most.</p><div class='pn-ts' data-draw='lv-setups' style='min-height:600px'></div></section>"
+    "<!--CHART--><!--LEVELS--><!--TF-->"
+    "<section class='dk-card' id='score'><h2 class='dk-h2'>Scorecard</h2><p class='dk-note'>16 readings on daily closes, weighted by how well each worked from 1988 to 2026. A low trend score means bigger drops are more likely. It isn't a reason to short.</p><div class='lv-2'><div><div class='pn-k'>Trend and risk</div><div data-draw='lv-trend'></div></div><div><div class='pn-k'>Bounce, next 5 days</div><div data-draw='lv-bounce'></div></div></div><div class='dk-tw'><table class='dk-table lv-t'><thead><tr><th>Reading</th><th>Now</th><th>Signal</th></tr></thead><tbody data-draw='lv-score'></tbody></table></div><p class='dk-sub' data-draw='lv-asof'></p></section>")
+live('btc.html', 'BTC', 'Bitcoin', "<a href='#trend'>Trend</a>",
+    "<section class='dk-card' id='setups'><h2 class='dk-h2'>Setups</h2><h3 class='dk-h3'>In the plan</h3><div class='pn-ts' data-draw='lv-plan' style='min-height:200px'></div><h3 class='dk-h3'>Tested, on paper</h3><p class='dk-note'>24 crypto ideas were tested and this is the only one that passed. <a href='research.html#ideas'>See the results</a>.</p><div class='pn-ts' data-draw='lv-brk'></div></section>"
+    "<!--CHART--><!--LEVELS--><!--TF-->")
 print("built", version, len(sources), "sources")

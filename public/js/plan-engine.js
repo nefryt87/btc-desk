@@ -68,7 +68,7 @@
       const st = Math.min(low10 * 0.999, s.px - s.atrD), b = build(tr, s.px, st, ctx.eq, {low10: low10});
       const checks = [[down, 'Last daily candle closed down' + (open ? '' : ' (counts from ' + tr.start_label + ')')], [pull, 'Or: pullback to the weekly VWAP (' + usd(s.vwapW) + ')'], [last.c >= tr.kill_below, 'Daily close above the ' + usd(tr.kill_below) + ' kill level']];
       if (last.c < tr.kill_below) return {state: 'off', checks: checks, setup: b, projected: true, need: 'Cancelled: a daily candle closed under ' + usd(tr.kill_below)};
-      return {state: open && (down || pull) ? 'go' : 'wait', checks: checks, setup: b, projected: !(open && (down || pull)), need: 'A daily close lower than the day before, or a pullback to the weekly VWAP'};
+      return {state: open && (down || pull) ? 'go' : 'wait', checks: checks, setup: b, projected: !(open && (down || pull)), need: 'A daily close (6 pm CT) lower than the day before, or a pullback to the weekly VWAP'};
     },
     // enter at one fixed time if price is above the weekly VWAP
     timed(tr, m, s, ctx) {

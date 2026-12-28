@@ -24,6 +24,7 @@ step nas_season  python3 -I nas_season.py "$RAW/ndx_ohlc.csv" "$OUT"
 step season_track python3 -I season_track.py "$RAW" "$OUT"
 step plan        python3 -I plan.py "$OUT"            # the trade rules live in plan.py; prices are computed live on the page
 step nas_signal  python3 -I nas_signal.py "$RAW/ndx.csv" "$OUT"
+step nas_daily   python3 -I nas_daily.py "$RAW/ndx_ohlc.csv" "$OUT"
 
 # a fresh file only replaces the old one if it parses and has rows
 python3 -I - "$OUT" <<'EOF'
