@@ -56,6 +56,22 @@
       t1: tr.tp_r ? entry + sg * d * tr.tp_r[0] : null, t2: tr.tp_r ? entry + sg * d * tr.tp_r[1] : null}, extra || {});
   }
 
+  // what has to happen next for the dip rule: which daily close decides, and whether the VWAP pullback can fire yet
+  function nextDaily(now, start, close, s, hrs) {
+    let t = Math.floor(Math.max(now, start) / D) * D; while ([0, 6].indexOf(new Date(t).getUTCDay()) >= 0) t += D;
+    return {at: t + D, below: t === Math.floor(now / D) * D ? close : null, vwap: s.vwapW, armed: hrs.length >= 12 && hrs.slice(6).some((x) => x.c > s.vwapW * 1.002), arm: s.vwapW * 1.002, pull: s.vwapW * 1.001};
+  }
+  // a paper trade is followed from its entry time but never becomes an order
+  function paper(tr, m, s, ctx, o) {
+    const e0 = ms(tr.entry_at); if (ctx.now < e0) return {state: 'wait', need: 'On paper only. ' + o.need};
+    const at = m.h1.filter((x) => x.t >= e0), c = at[0], vw = vwap(m.h1, weekStart(e0), e0), a = atr(m.d1.filter((x) => x.t + D <= e0)); if (!c || !vw || !a) return {state: 'paper', need: 'On paper only. Waiting for the entry candle'};
+    if (c.o <= vw) return {state: 'off', need: 'Skipped on paper: price was under the weekly VWAP at the entry time'};
+    const stop = c.o - a; let out = null, why = null;
+    for (const x of at) { if (x.t >= ms(tr.end)) { out = x.o; why = 'time'; break; } if (x.l <= stop) { out = Math.min(x.o, stop); why = 'stop'; break; } if ((x.t + H) % D === 0 && x.t + H <= ctx.now) { const w = vwap(m.h1, weekStart(x.t), x.t + H); if (w && x.c < w) { out = x.c; why = 'daily close under the weekly VWAP'; break; } } }
+    const r = ((out == null ? s.px : out) - c.o) / a;
+    return {state: 'paper', paper_trade: {entry: c.o, stop: stop, out: out, why: why, r: r}, need: (out == null ? 'Running on paper from ' + usd(c.o) + ', now ' : 'Finished on paper (' + why + '): ') + (r >= 0 ? '+' : '\u2212') + Math.abs(r).toFixed(1) + 'R'};
+  }
+
   const rulesFor = {
     // buy a down day or a pullback to the weekly VWAP
     dip(tr, m, s, ctx) {
@@ -68,7 +84,7 @@
       const st = Math.min(low10 * 0.999, s.px - s.atrD), b = build(tr, s.px, st, ctx.eq, {low10: low10});
       const checks = [[down, 'Last daily candle closed down' + (open ? '' : ' (counts from ' + tr.start_label + ')')], [pull, 'Or: pullback to the weekly VWAP (' + usd(s.vwapW) + ')'], [last.c >= tr.kill_below, 'Daily close above the ' + usd(tr.kill_below) + ' kill level']];
       if (last.c < tr.kill_below) return {state: 'off', checks: checks, setup: b, projected: true, need: 'Cancelled: a daily candle closed under ' + usd(tr.kill_below)};
-      return {state: open && (down || pull) ? 'go' : 'wait', checks: checks, setup: b, projected: !(open && (down || pull)), need: 'A daily close (6 pm CT) lower than the day before, or a pullback to the weekly VWAP'};
+      return {state: open && (down || pull) ? 'go' : 'wait', checks: checks, setup: b, projected: !(open && (down || pull)), watch: nextDaily(ctx.now, ms(tr.start), last.c, s, hrs), need: 'A daily close (6 pm CT) lower than the day before, or a pullback to the weekly VWAP'};
     },
     // enter at one fixed time if price is above the weekly VWAP
     timed(tr, m, s, ctx) {
@@ -94,8 +110,10 @@
 
     const trades = R.trades.map((tr) => {
       const st = ms(tr.start), en = ms(tr.end), pos = A.positions.find((p) => coinOf(p.coin) === tr.market && (p.size > 0) === (tr.side === 'Long'));
-      const o = {id: tr.id, name: tr.name, market: tr.market, side: tr.side, core: tr.core, window: tr.window, exit: tr.exit, kill: tr.kill, why: tr.why, evidence: tr.evidence || null, risk_pct: tr.risk_pct, unit: tr.unit, starts: st, ends: en};
+      const o = {id: tr.id, name: tr.name, market: tr.market, side: tr.side, core: tr.core, window: tr.window, exit: tr.exit, kill: tr.kill, why: tr.why, evidence: tr.evidence || null, risk_pct: tr.risk_pct, unit: tr.unit, starts: st, ends: en, kill_below: tr.kill_below || null, entry_label: tr.entry_label || null};
       const x = rulesFor[tr.rule](tr, inp.market[tr.market], M[tr.market], ctx); Object.assign(o, x);
+      o.paper = !!tr.paper;
+      if (tr.paper) { Object.assign(o, paper(tr, inp.market[tr.market], M[tr.market], ctx, o)); if (now >= en) o.state = 'done'; return o; }
       if (now >= en) { o.state = 'done'; o.need = 'Window ended'; return o; }
       const exit = tr.rule === 'timed' ? ctx.exit : tr.rule === 'dip' && x.state === 'off' ? 'a daily candle closed under ' + usd(tr.kill_below) : null;
       if (pos && now >= st && ctx.fired[tr.id] !== false) { o.state = 'open'; o.position = pos; o.exit_now = exit || null; o.need = exit ? 'Exit now: ' + exit : 'Position is open. ' + tr.exit; return o; }
@@ -116,8 +134,8 @@
     add(lev <= L.max_leverage, 'Leverage', lev.toFixed(1) + 'x of ' + L.max_leverage + 'x', lev > L.max_leverage ? 'Over the limit. Cut size to ' + usd(eq * L.max_leverage) + ' total or less' : '');
     const nostop = A.positions.filter((p) => !p.has_stop);
     add(!nostop.length, 'Stops', A.positions.length ? (nostop.length ? 'missing on ' + nostop.map((p) => coinOf(p.coin) + (p.stop_cover ? ' (only ' + Math.round(p.stop_cover * 100) + '% covered)' : '')).join(', ') : 'all set') : 'no positions', nostop.length ? 'Place the stop now' : '');
-    const lossAt = A.positions.reduce((a, p) => a + (p.stop_loss || 0), 0), lossLim = eq * L.max_risk_pct / 100;
-    if (A.positions.length && !nostop.length && L.max_risk_pct) add(lossAt <= lossLim * 1.05, 'Loss if stopped', usd(lossAt) + ' (limit ' + usd(lossLim) + ')', lossAt > lossLim * 1.05 ? 'Cut size or move the stop closer' : '');
+    const lossAt = A.positions.reduce((a, p) => Math.max(a, p.stop_loss || 0), 0), lossLim = eq * L.max_risk_pct / 100;
+    if (A.positions.length && !nostop.length && L.max_risk_pct) add(lossAt <= lossLim * 1.05, 'Risk per trade', usd(lossAt) + ' (limit ' + usd(lossLim) + ')', lossAt > lossLim * 1.05 ? 'Cut size or move the stop closer' : '');
     add(A.positions.length <= L.max_open, 'Open trades', A.positions.length + ' of ' + L.max_open);
     if (pnl) {
       add(pnl.day > dayLim, 'Today', (pnl.day < 0 ? '−' : '+') + usd(Math.abs(pnl.day)) + ' (limit −' + usd(-dayLim) + ')', pnl.day <= dayLim ? 'Stop trading until tomorrow' : '');

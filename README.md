@@ -58,8 +58,11 @@ python3 -m http.server -d public    # open http://localhost:8000
 python3 alerts/check.py --daily     # prints the morning report if no Telegram secrets are set
 ```
 - The Nasdaq seasonal calendar comes from `pipeline/nas_season.py`: daily highs, lows and closes since 1985 (`pipeline/raw/ndx_ohlc.csv`, topped up from Yahoo), with luck checks for days and date windows, and the January long tested with its stop.
-- `build_site.py` writes two pages from `public/index.src.html`: `index.html` (the desk) and `research.html` (everything from the Research heading down).
+- The main page is `src/desk.html`, `public/css/desk.css` and `public/js/desk-main.js`. `build_site.py` turns them into `index.html`, and builds `research.html` from the lower half of `public/index.src.html`.
+- `pipeline/calendar_grades.py` grades every calendar day and swing window. Only what holds up in both halves of the history gets a color, pale unless it also beats luck.
+- `research/` holds the Dec 28 re-test: the pass bar (`PROTOCOL.md`), the test (`node nas_retest.js <vix.json>`) and the setups that failed. `python3 research/setup_tests.py` updates the table on the site.
 - BTC seasonal days are UTC days, so each one starts at 6 pm Central the evening before. The plan and Nasdaq dates use Central time.
+- A plan trade with `"paper": True` in `pipeline/plan.py` is followed and scored but never becomes an order or an alert. BTC-JAN is one since Dec 28.
 - Signals outside the plan come from `public/js/signal-engine.js` (20-day breakout, paper only) and `pipeline/nas_signal.py` (NQ Snapback). The page, `plan_status.py` and the alert bot share them. `python3 tests/alerts_test.py` checks the alerts.
 - The line at the top of the page turns orange when a data source is old, even if the build itself is new.
-- `nasdaq.html` and `btc.html` are the live desks. Prices stream from Hyperliquid's websocket (every 5 seconds if it drops). `public/js/nas-engine.js` evaluates the tested Nasdaq setups and the scorecard from `nas_daily.json` plus XYZ100 candles, so it doesn't wait for the data refresh. `node tests/nas-engine.test.js` checks it against the backtest.
+- `nasdaq.html` and `btc.html` are the detail pages. Prices stream from Hyperliquid's websocket (every 5 seconds if it drops). `public/js/nas-engine.js` evaluates the tested Nasdaq setups and the scorecard from `nas_daily.json` plus XYZ100 candles, so it doesn't wait for the data refresh. `node tests/nas-engine.test.js` checks it against the backtest.

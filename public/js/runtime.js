@@ -98,7 +98,7 @@
         // 1% of live equity is the default risk until a figure is typed in
         if (!(LS('params') || {}).risk && rows[0] && rows[0].value > 0) params = Object.assign({}, params, {risk: Math.round(rows[0].value * 0.01)});
       }
-      state[id] = {status: 'ok', data: rows, message: '', meta, columns: rows && rows[0] ? Object.keys(rows[0]) : [], refreshing: false, truncated: false};
+      state[id] = {at: Date.now(), status: 'ok', data: rows, message: '', meta, columns: rows && rows[0] ? Object.keys(rows[0]) : [], refreshing: false, truncated: false};
     } catch (e) {
       console.error('[dash] ' + id, e);
       state[id] = prev && prev.status === 'ok' ? Object.assign({}, prev, {refreshing: false}) : empty('error', String(e.message || e));
@@ -234,7 +234,7 @@
   if (document.currentScript) document.addEventListener('DOMContentLoaded', () => { connect(); poll(); setInterval(poll, 5000); setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); }, 40e3); });
   // redraw what depends on price every few seconds, but never under a finger
   document.addEventListener('pointerdown', () => { touched = Date.now(); });
-  Live.on(() => { const now = Date.now(); if (document.hidden || now - lastDraw < 4000 || now - touched < 1500) return; lastDraw = now; ver++; ['pn-call', 'pn-trades', 'pn-mkts', 'lv-call', 'lv-pos', 'lv-setups', 'lv-list', 'lv-plan', 'lv-chart', 'lv-levels', 'lv-tf', 'lv-trend', 'lv-bounce', 'lv-score'].forEach(runDraw); });
+  Live.on(() => { const now = Date.now(); if (document.hidden || now - lastDraw < 4000 || now - touched < 1500) return; lastDraw = now; ver++; ['d-stand', 'd-now', 'd-pos', 'd-next', 'd-setups', 'd-chart', 'd-levels', 'lv-call', 'lv-pos', 'lv-setups', 'lv-list', 'lv-plan', 'lv-chart', 'lv-levels', 'lv-tf', 'lv-trend', 'lv-bounce', 'lv-score'].forEach(runDraw); });
 
   // how old the daily data is, and a reload when a newer build is out. A fresh build can still carry an old source, so each source's own date is checked too
   function stamp() {

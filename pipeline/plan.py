@@ -1,4 +1,4 @@
-# plan.py: the one trade plan (agreed Dec 10, 2026; reviewed Dec 22 and Dec 27). Writes the rules the site and the morning report follow,
+# plan.py: the one trade plan (agreed Dec 10, 2026; reviewed Dec 22, 27 and 28). Writes the rules the site and the morning report follow,
 # the roadmap, the day-by-day view and the log of what was updated or retired.
 # Only rules live here. Entries, stops, sizes, VWAPs and ATRs are worked out live by public/js/plan-engine.js, so they can't go stale.
 # usage: python3 plan.py <data_dir>   (reads seasonal_v2, nas_days, confluence_days and events from the same folder)
@@ -13,25 +13,25 @@ DOC = "BTC + Nasdaq plan review, Dec 10 - Jan 31"
 # All times are Central (UTC-6 for the whole window)
 T = lambda s: s + ":00-06:00"
 rules = {
-    "version": "2026-12-27", "source": DOC,
-    "limits": {"max_leverage": 3, "max_open": 2, "max_risk_pct": 2, "day_loss_pct": 2, "week_loss_pct": 4, "plan_floor": 7605, "event_minutes": 60},
+    "version": "2026-12-28", "source": DOC,
+    "limits": {"max_leverage": 3, "max_open": 2, "max_risk_pct": 1, "day_loss_pct": 2, "week_loss_pct": 4, "plan_floor": 7605, "event_minutes": 60},
     "phases": [
         {"name": "Mostly flat", "start": "2026-12-10", "end": "2026-12-27", "call": "Mostly flat until Dec 28."},
         {"name": "Nasdaq entry", "start": "2026-12-28", "end": "2026-12-31", "call": "Wait for a Nasdaq dip to start the January long."},
-        {"name": "January longs", "start": "2027-01-01", "end": "2027-01-07", "call": "Hold the January longs if you have them."},
+        {"name": "Nasdaq long", "start": "2027-01-01", "end": "2027-01-07", "call": "Hold the Nasdaq long if you have it."},
         {"name": "Hold Nasdaq", "start": "2027-01-08", "end": "2027-01-31", "call": "Hold Nasdaq to Jan 29. No BTC trades in the plan."},
     ],
     "trades": [
-        {"id": "NAS-JAN", "name": "Nasdaq January long", "market": "XYZ100", "unit": "units", "side": "Long", "core": True, "rule": "dip", "risk_pct": 1.0,
+        {"id": "NAS-JAN", "name": "Nasdaq January long", "market": "XYZ100", "unit": "units", "side": "Long", "core": True, "rule": "dip", "risk_pct": 0.5,
          "start": T("2026-12-28T00:00"), "end": T("2027-01-29T15:00"), "start_label": "Dec 28", "window": "Dec 28 – Jan 29", "kill_below": 25800, "tp_r": None,
          "exit": "Hold to the Jan 29 close. No adds, no move to breakeven.", "kill": "Daily close under $25,800",
          "why": "Years that started below the 200-day average, like this one: up 10 of 11 from Dec 28 to Jan 29, average +6.3%. In other years there was no edge. Watch: Nasdaq already ran hard before Christmas, and that has weakened January in other years.",
-         "evidence": {"grade": "Some evidence, small sample", "text": "Same entry and stop, 41 years, after costs: 20 won, 18 were stopped out, average +1.0%. In the 11 years that started below the 200-day average, like this one, 8 won and the average was +4.4%."}},
-        {"id": "BTC-JAN", "name": "BTC New Year long", "market": "BTC", "unit": "BTC", "side": "Long", "core": True, "rule": "timed", "risk_pct": 0.5,
+         "evidence": {"grade": "Not proven", "text": "40 past Januaries, after costs: 20 won, average +0.4%. In the 12 that started below the 200-day average, like this one, 8 won, average +2.3%."}},
+        {"id": "BTC-JAN", "name": "BTC New Year long", "market": "BTC", "unit": "BTC", "side": "Long", "core": True, "rule": "timed", "risk_pct": 0.5, "paper": True,
          "start": T("2026-12-31T18:00"), "end": T("2027-01-07T18:00"), "start_label": "Dec 31, 6 pm CT", "entry_at": T("2026-12-31T18:00"), "entry_label": "Dec 31, 6 pm CT",
          "window": "Dec 31, 6 pm – Jan 7", "tp_r": None, "exit": "Close by Jan 7, 6 pm CT.", "kill": "Daily close back under the weekly VWAP",
-         "why": "Jan 1–7 rose in 9 of 12 years, median +4.2%. A small sample, so treat it as a tilt. Half risk because the full rule is unproven.",
-         "evidence": {"grade": "Unproven", "text": "The full rule on 2016–2026: price was above the weekly VWAP at entry in only 4 of 11 years. 3 of those won, and nearly all the profit came from 2021."}},
+         "why": "Jan 1–7 rose in 9 of 12 years, median +4.2%. A small sample, so it runs on paper only.",
+         "evidence": {"grade": "Not proven, paper only", "text": "The full rule on 2016–2026: price was above the weekly VWAP at entry in only 4 of 11 years. 3 of those won, and nearly all the profit came from 2021."}},
     ],
     "events": [{"label": a, "at": T(b)} for a, b in (("PCE and GDP", "2026-12-23T07:30"), ("the jobs report", "2027-01-08T07:30"), ("CPI", "2027-01-13T07:30"),
                ("the Fed decision", "2027-01-27T13:00"), ("PCE and Q4 GDP", "2027-01-28T07:30"))],
@@ -45,9 +45,9 @@ road = [
     {"phase": "1", "start": "2026-12-10", "end": "2026-12-27", "dates": "Now – Dec 27", "bias": "Mostly flat", "calendar": "BTC week of Dec 21–27 scores −5. PCE Dec 23, Christmas Dec 25",
      "plan": "Stay flat. No BTC shorts and no short-term Nasdaq trades: both lost money in testing."},
     {"phase": "2", "start": "2026-12-28", "end": "2026-12-31", "dates": "Dec 28 – 31", "bias": "Long Nasdaq", "calendar": "Nasdaq often dips here: Dec 30 up 11 of 30 years, Dec 31 up 13 of 29",
-     "plan": "NAS-JAN: buy a down day or a pullback to the weekly VWAP. BTC stays flat until Dec 31, 6 pm CT."},
-    {"phase": "3", "start": "2027-01-01", "end": "2027-01-07", "dates": "Jan 1 – 7", "bias": "Long both", "calendar": "BTC up 9 of 12 years, median +4.2%. Jobs report Jan 8",
-     "plan": "BTC-JAN at half risk, if price was above the weekly VWAP at the entry time. Out by Jan 7, 6 pm CT. Keep holding NAS-JAN."},
+     "plan": "NAS-JAN at 0.5% risk: buy a down day or a pullback to the weekly VWAP. No BTC trade."},
+    {"phase": "3", "start": "2027-01-01", "end": "2027-01-07", "dates": "Jan 1 – 7", "bias": "Hold Nasdaq", "calendar": "BTC up 9 of 12 years, median +4.2%. Jobs report Jan 8",
+     "plan": "Keep holding NAS-JAN. BTC-JAN runs on paper only."},
     {"phase": "4", "start": "2027-01-08", "end": "2027-01-31", "dates": "Jan 8 – 31", "bias": "Hold Nasdaq", "calendar": "BTC Jan 15–21 median −2.4%; Jan 22–31 −3.4% in bear years. CPI Jan 13, Fed Jan 27, PCE Jan 28",
      "plan": "Hold NAS-JAN to the Jan 29 close. No BTC trades: the failed-bounce short was dropped on Dec 27 after it broke even in testing."},
     {"phase": "5", "start": "2027-02-01", "end": "2027-02-14", "dates": "Feb 1 – 14", "bias": "Not planned yet", "calendar": "BTC Feb 1–7 median +3.0%, Feb 8–14 +5.9% (9 of 12 years)",
@@ -58,7 +58,7 @@ dump("roadmap", road, DOC)
 # day by day: built from the seasonal calendar and the rules, so it moves forward by itself
 sv = {r["key"]: r for r in L("seasonal_v2")}; nd = {r["date"]: r for r in L("nas_days") if r["open"]}; ev = {r["date"]: r["event"] for r in L("events")}
 shut = {"2026-12-24": "No Nasdaq entries after noon CT.", "2026-12-25": "No Nasdaq entries.", "2026-12-26": "No Nasdaq entries.", "2027-01-01": "No Nasdaq entries.", "2027-01-18": "No Nasdaq entries."}
-special = {"2026-12-31": "At 6 pm CT: BTC-JAN long at half risk, only if price is above the weekly VWAP.", "2027-01-07": "Close BTC-JAN by 6 pm CT.", "2027-01-29": "Close NAS-JAN at the 3 pm CT close."}
+special = {"2026-12-31": "At 6 pm CT: BTC-JAN starts on paper, if price is above the weekly VWAP.", "2027-01-07": "The BTC-JAN paper trade ends at 6 pm CT.", "2027-01-29": "Close NAS-JAN at the 3 pm CT close."}
 def todo(d):
     s = d.isoformat(); wk = d.weekday() >= 5; out = []
     if s in special: out.append(special[s])
@@ -80,10 +80,15 @@ while d <= date(2027, 1, 31):
 dump("week_ahead", days, "Seasonal calendar (season.py), events.py and the plan rules")
 
 review = [
+    ("Nasdaq January long: risk", "1% of equity", "Updated", "0.5%. Dec 28 re-test: 20 of 40 Januaries won, average +0.4%"),
+    ("BTC New Year long (BTC-JAN)", "Plan trade at 0.5% risk", "Paper only", "It triggered in only 4 of 11 years, and nearly all the profit came from one"),
+    ("Nasdaq weak close", "Tested setup at 0.5% risk", "Retired", "Dec 28 re-test: lost before 2010, average only +0.01R after costs"),
+    ("Nasdaq 100-day breakout", "Tested setup at 0.5% risk", "Retired", "Dec 28 re-test: average \u22120.12R after costs, worse than random entries"),
+    ("Risk limit", "2% across all open trades", "Updated", "1% on any one trade"),
+    ("Seasonal calendar colors", "Any day up in two thirds of years was green", "Updated", "A day needs both halves of its history to agree. No single day or window has beaten luck"),
     # item, was, verdict, now
     ("BTC sweep and reclaim (BTC-SWEEP)", "Optional long at 1% risk, listed as +0.12R a trade", "Retired", "Dec 27 test on 2016–2026: 452 trades, average −0.06R after costs"),
     ("BTC failed-bounce short (BTC-FADE)", "Optional short from Jan 8 at half risk", "Retired", "Dec 27 test on 2016–2026: 516 trades, average −0.03R after costs"),
-    ("BTC New Year long: risk", "1% of equity", "Updated", "0.5%. The full rule has traded only 4 times in 11 years, too few to trust"),
     ("Setup scanner, range setups and if-then ideas", "Live entries on the research page", "Retired", "None passed a test on 2016\u20132026 prices. Results are on the research page"),
     ("Stop check", "Counted a take-profit as a stop", "Updated", "Only a stop order on the losing side counts, and it must cover the whole position"),
     ("Day and week results", "Fills after fees", "Updated", "Now include funding paid and received"),
@@ -94,7 +99,7 @@ review = [
     ("BTC-JAN stop distance", "About $4,000 (daily ATR on Dec 10)", "Now live", "Daily ATR has since dropped to about $2,300, so size is larger for the same risk"),
     ("Nasdaq January long: the reason", "A January edge in every year (+2–3%)", "Updated", "Tested again on Dec 23: it only stands out in years that start below the 200-day average, like this one"),
     ("Options expiry as a bearish signal", "Assumed bearish for two days after", "Not supported", "BTC tends to be weak before the expiry. Two days after a December one it was lower in only 2 of 8 years"),
-    ("January highs already in?", "Not checked", "Updated", "BTC: a coin flip. Nasdaq: history says probably not. See Season against reality"),
+    ("January highs already in?", "Not checked", "Updated", "BTC: a coin flip. Nasdaq: history says probably not"),
     ("Nasdaq stop distance", "About 830 points (daily ATR on Dec 10)", "Now live", "Under the 10-session low and at least one daily ATR"),
     ("BTC short kill level", "Realized price of $52,800 (Dec 2)", "Retired", "The plan has no BTC shorts. Realized price stays in Levels"),
     ("Nasdaq kill level", "Daily close under $25,800", "Kept", "Still valid: it sits above the $25,534 December low"),
@@ -108,5 +113,5 @@ review = [
     ("Seasonal calendars", "Rebuilt daily", "Current", "A tilt only: no single day passes a significance test"),
     ("February BTC long", "Listed as a plan phase", "Needs work", "Never backtested. Marked as an idea until it is"),
 ]
-dump("plan_review", [{"item": a, "was": b, "verdict": c, "now": e} for a, b, c, e in review], "Reviewed Dec 27, 2026 against the Dec 10 backtest and live data")
+dump("plan_review", [{"item": a, "was": b, "verdict": c, "now": e} for a, b, c, e in review], "Reviewed Dec 28, 2026 against the Dec 10 backtest and live data")
 print("plan", rules["version"], len(rules["trades"]), "trades,", len(days), "days,", len(review), "review rows")

@@ -91,6 +91,7 @@ def plan_events(p, seen, now_ms):
         s, k = t.get("setup") or {}, "trade:" + t["id"]
         cur[k] = st = "exit" if t.get("exit_now") else t["state"]
         if st == seen.get(k): continue
+        if t.get("paper"): continue                            # paper trades never alert as trades
         name = f"{t['name']} ({t['id']})"
         if st == "go":
             tp = f"\nTargets {f(s['t1'])}, then {f(s['t2'])}" if s.get("t1") else ""
@@ -102,7 +103,7 @@ def plan_events(p, seen, now_ms):
         # a timed entry gets one reminder in the two hours before it
     for t in p.get("trades", []):
         k = "soon:" + t["id"]
-        if t["state"] == "wait" and t["id"] == "BTC-JAN" and 0 < t["starts"] - now_ms <= 2 * 3_600_000:
+        if t["state"] == "wait" and t["id"] == "BTC-JAN" and not t.get("paper") and 0 < t["starts"] - now_ms <= 2 * 3_600_000:
             cur[k] = "sent"
             if seen.get(k) != "sent": msgs.append(f"⏰ <b>Coming up: {t['name']}</b>\n{t['need']}")
         elif k in seen: cur[k] = seen[k]
@@ -240,7 +241,7 @@ def daily():
         p = plan_status(); lines.insert(1, "<b>" + p["call"] + "</b>")
         lines.append("\n<b>Plan trades</b>")
         for t in p["trades"]:
-            if t["state"] != "done": lines.append(f"• {t['name']}: {t['need']}")
+            if t["state"] != "done" and not t.get("paper"): lines.append(f"• {t['name']}: {t['need']}")
     except Exception as e:
         lines.append(f"\nPlan: error {str(e)[:120]}")
     armed = [a for a in cfg.get("alerts", []) if a.get("active", True) and a["id"] not in st.get("fired", {})]

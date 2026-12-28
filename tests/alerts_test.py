@@ -12,4 +12,6 @@ m, a = plan_events(P("open", True), a, 0); assert len(m) == 1 and "Leverage" in 
 m, a = plan_events(P("open", True), a, 0); assert m == []
 m, a = plan_events(P("open", exit_now="rule"), a, 0); assert len(m) == 1 and "Exit now" in m[0]
 m, a = plan_events(P("off"), {"trade:BTC-JAN": "wait"}, 0); assert "Cancelled" in m[0]
+m, a = plan_events(P("wait", paper=True), {}, 9_000_000); assert m == [], m
+m, a = plan_events(P("paper", paper=True), a, 0); assert m == [], m   # paper trades stay silent
 print("alert checks passed")

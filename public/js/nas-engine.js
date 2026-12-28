@@ -37,15 +37,11 @@
   const max = (a) => Math.max.apply(null, a), min = (a) => Math.min.apply(null, a);
   const SYS = [
     {id: 'SNAP', name: 'NQ Snapback', risk: 1, sig: (x, i) => x.rsi2[i] < 10, stop: (x, b, i) => b[i].c * 0.88, onClose: true, exit: (x, b, i) => b[i].c > x.sma(5)[i], days: 10,
-      rule: 'Buy the 3 pm CT close when RSI(2) is under 10. Sell on a close above the 5-day average, or after 10 sessions. Stop 12% under the entry, on a close.', grade: 'Your system, held up out of sample', ev: '194 trades since 2010, after costs: +0.61% average, 70% won.'},
+      rule: 'Buy the 3 pm CT close when RSI(2) is under 10. Sell on a close above the 5-day average, or after 10 sessions. Stop 12% under the entry, on a close.', grade: 'Passed, small edge', ev: 'After costs: 194 trades since 2010, 68% won, average +0.39%. Before 2010: 315 trades, +0.64%. Losing years since 2010: 4 of 17.'},
     {id: 'DOWN3', name: 'Three down days', risk: 0.5, sig: (x, i) => x.dn[i] >= 3, stop: (x, b, i) => b[i].c - 3 * x.atr[i], exit: (x, b, i) => b[i].c > x.sma(5)[i], days: 10,
-      rule: 'Buy the 3 pm CT close after three or more lower closes in a row. Sell on a close above the 5-day average, or after 10 sessions. Stop three daily ATRs under the entry.', grade: 'Passed on 41 years', ev: '214 trades since 2010, after costs: +0.47% average, 72% won. 1986\u20132009: +0.51%.'},
-    {id: 'WEAK', name: 'Weak close', risk: 0.5, sig: (x, i) => x.ibs[i] < 0.2, stop: (x, b, i) => b[i].c - 3 * x.atr[i], exit: (x, b, i) => b[i].c > b[i - 1].h, days: 7,
-      rule: 'Buy the 3 pm CT close when it is in the bottom fifth of the day\u2019s range. Sell on a close above the previous day\u2019s high, or after 7 sessions. Stop three daily ATRs under the entry.', grade: 'Passed, small edge', ev: '527 trades since 2010, after costs: +0.32% average, 72% won. 1986\u20132009: only +0.10%.'},
+      rule: 'Buy the 3 pm CT close after three or more lower closes in a row. Sell on a close above the 5-day average, or after 10 sessions. Stop three daily ATRs under the entry.', grade: 'Passed, small edge', ev: 'After costs: 214 trades since 2010, 71% won, average +0.40%. Before 2010: 329 trades, +0.46%. Losing years since 2010: 6 of 17.'},
     {id: 'MONTH', name: 'Turn of the month', risk: 0.5, sig: (x, i) => x.eom[i], stop: (x, b, i) => b[i].c - 3 * x.atr[i], exit: () => false, days: 3,
-      rule: 'Buy the 3 pm CT close on the last session of the month. Sell at the close three sessions later. Stop three daily ATRs under the entry.', grade: 'Passed on 41 years', ev: '203 trades since 2010, after costs: +0.23% average, 56% won. 1986\u20132009: +0.33%.'},
-    {id: 'TREND', name: '100-day breakout', risk: 0.5, sig: (x, i, b) => b[i].c > x.sma(200)[i] && b[i].c > max(x.c.slice(i - 100, i)), stop: (x, b, i) => b[i].c - 4 * x.atrc[i], onClose: true, trail: 4, exit: () => false, days: 9999,
-      rule: 'Buy a close above the highest close of the last 100 sessions, while above the 200-day average. The stop trails four average daily moves under the best close, and only a close through it counts.', grade: 'Passed out of sample', ev: '87 trades since 2010, after costs: +0.37% average, 44% won, a few big winners.'}];
+      rule: 'Buy the 3 pm CT close on the last session of the month. Sell at the close three sessions later. Stop three daily ATRs under the entry.', grade: 'Passed, barely', ev: 'After costs: 198 trades since 2010, 56% won, average +0.17%. Before 2010: 277 trades, +0.29%. Losing years since 2010: 9 of 17.'}];
 
   // replay one system over finished bars: the open trade, if any, and the finished ones
   function replay(s, b, x) {
@@ -65,24 +61,22 @@
   const usd = (v) => '$' + Math.round(v).toLocaleString('en-US');
   function run(inp) {   // {daily, m15, h1, px, now}
     const S = sessions(inp.daily, inp.m15, inp.h1, inp.now, inp.px), b = S.bars, x = ind(b), n = b.length - 1, last = b[n], P = S.live ? b.concat([S.live]) : b.concat([{d: next(last.d), o: inp.px, h: inp.px, l: inp.px, c: inp.px}]), xp = ind(P), p = P.length - 1, nd = P[p].d;
-    const R = xp.rsi2.st[n], c0 = last.c, trig = {SNAP: c0 + R[1] - 9 * R[0], TREND: Math.max(max(x.c.slice(-100)), 0)};
+    const R = xp.rsi2.st[n], c0 = last.c, trig = {SNAP: c0 + R[1] - 9 * R[0]};
     const list = SYS.map((s) => {
       const r = replay(s, b, x), o = {id: s.id, name: s.name, risk: s.risk, rule: s.rule, grade: s.grade, ev: s.ev, recent: r.done.slice(-3).reverse(), state: 'wait', near: false};
-      const would = s.id === 'WEAK' && !S.live ? false : s.sig(xp, p, P);   // if the session closed at the price now
+      const would = s.sig(xp, p, P);   // if the session closed at the price now
       if (r.pos) {
         o.state = r.pos.i === n && inp.now < hours(nd).open ? 'signal' : 'in'; o.entry = r.pos.entry; o.stop = r.pos.stop; o.since = r.pos.d; o.day = n - r.pos.i; o.open_pct = (inp.px / r.pos.entry - 1) * 100;
         const s5 = (x.c.slice(-4).reduce((a, v) => a + v, 0)) / 4;
-        o.exit_px = s.id === 'SNAP' || s.id === 'DOWN3' ? s5 : s.id === 'WEAK' ? last.h : s.id === 'TREND' ? r.pos.stop : null;
-        o.need = (o.state === 'signal' ? 'Signal at the ' + r.pos.d.slice(5).replace('-', '/') + ' close. ' : 'In the trade, session ' + o.day + ' of ' + (s.days > 99 ? 'an open-ended hold' : s.days) + '. ') + (s.id === 'TREND' ? 'Sell on a close under ' + usd(o.exit_px) : o.exit_px ? 'Sell on a close above ' + usd(o.exit_px) : 'Sell at the close of session ' + s.days);
+        o.exit_px = s.id === 'SNAP' || s.id === 'DOWN3' ? s5 : null;
+        o.need = (o.state === 'signal' ? 'Signal at the ' + r.pos.d.slice(5).replace('-', '/') + ' close. ' : 'In the trade, session ' + o.day + ' of ' + s.days + '. ') + (o.exit_px ? 'Sell on a close above ' + usd(o.exit_px) : 'Sell at the close of session ' + s.days);
         return o;
       }
-      const stopAt = (e) => (s.id === 'SNAP' ? e * 0.88 : s.id === 'TREND' ? e - 4 * x.atrc[n] : e - 3 * x.atr[n]); let t = null;
+      const stopAt = (e) => (s.id === 'SNAP' ? e * 0.88 : e - 3 * x.atr[n]); let t = null;
       if (s.id === 'SNAP') { t = trig.SNAP; o.need = 'Needs a 3 pm CT close under ' + usd(t); }
       else if (s.id === 'DOWN3') { const k = x.dn[n]; t = k >= 2 ? c0 : null; o.need = k >= 2 ? 'Needs a 3 pm CT close under ' + usd(c0) + ' (' + k + ' lower closes so far)' : 'Needs ' + (3 - k) + ' more lower closes in a row (' + k + ' so far)'; }
-      else if (s.id === 'WEAK') { t = S.live ? S.live.l + 0.2 * (S.live.h - S.live.l) : null; o.need = S.live ? 'Needs a 3 pm CT close under about ' + usd(t) + ', the bottom fifth of today\u2019s range' : 'Watch from the 8:30 am CT open. It depends on where the day closes in its range'; }
-      else if (s.id === 'MONTH') { let e = nd; while (next(e).slice(0, 7) === e.slice(0, 7)) e = next(e); o.date = e; o.need = 'Buys at the 3 pm CT close on ' + new Date(e + 'T00:00:00Z').toLocaleDateString('en-US', {timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric'}); }
-      else { const s200 = xp.sma(200)[p]; t = Math.max(trig.TREND, s200); o.need = 'Needs a 3 pm CT close above ' + usd(t); }
-      o.trigger = t; o.would = would; o.near = would || (s.id === 'MONTH' && o.date === nd); const e = t && !would && s.id !== 'WEAK' ? t : inp.px; o.entry = e; o.stop = stopAt(e);
+      else { let e = nd; while (next(e).slice(0, 7) === e.slice(0, 7)) e = next(e); o.date = e; o.need = 'Buys at the 3 pm CT close on ' + new Date(e + 'T00:00:00Z').toLocaleDateString('en-US', {timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric'}); }
+      o.trigger = t; o.would = would; o.near = would || (s.id === 'MONTH' && o.date === nd); o.lower = s.id === 'DOWN3' ? Math.max(1, 3 - x.dn[n]) : null; o.days = s.id === 'MONTH' ? Math.max(0, (hours(o.date).close - inp.now) / D) : would ? 0 : s.id === 'DOWN3' ? o.lower : Math.abs(t / inp.px - 1) * inp.px / x.atr[n]; o.away = t ? (t / inp.px - 1) * 100 : null; const e = t && !would ? t : inp.px; o.entry = e; o.stop = stopAt(e);
       if (would && s.id !== 'MONTH') o.need = (S.live ? 'Would trigger if the session closed now. ' : 'Would trigger if today closed at this price. ') + o.need;
       return o;
     });

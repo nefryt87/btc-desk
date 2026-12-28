@@ -1,0 +1,32 @@
+<div id="top" data-draw="d-stand"></div>
+<header class="bar" id="price">
+  <div class="px"><span class="k">Nasdaq (XYZ100)</span><b id="px-XYZ100">—</b><span id="ch-XYZ100" class="k">&nbsp;</span></div>
+  <div class="px"><span class="k">BTC</span><b id="px-BTC">—</b><span id="ch-BTC" class="k">&nbsp;</span></div>
+  <div class="beat"><span id="beat">Connecting…</span><span id="clock"></span></div>
+</header>
+<p class="stale" id="stale" hidden></p>
+<main class="cols">
+<div class="col">
+  <section class="verdict" id="now" aria-live="polite"><div class="k">Do I do anything right now?</div><div data-draw="d-now"><h1>Loading live prices</h1><p>This takes a few seconds.</p></div></section>
+  <section id="position"><div data-draw="d-pos" class="min1"></div></section>
+  <section id="next"><div data-draw="d-next" class="min3"></div></section>
+  <section id="setups"><h2>Other setups, closest first</h2><div data-draw="d-setups" class="min3"></div></section>
+</div>
+<div class="col">
+  <section id="calendar"><div class="hd"><h2>Next 7 days</h2><div class="seg" role="group" aria-label="Calendar market"><button type="button" data-cal="BTC" aria-pressed="true">BTC</button><button type="button" data-cal="NAS" aria-pressed="false">Nasdaq</button></div></div><div data-draw="d-cal" class="min4"></div></section>
+  <section id="chart"><div class="hd"><h2>Chart</h2><div class="seg" role="group" aria-label="Chart market"><button type="button" data-ch="XYZ100" aria-pressed="true">Nasdaq</button><button type="button" data-ch="BTC" aria-pressed="false">BTC</button></div></div><p class="k">4-hour candles, live</p><div data-draw="d-chart" class="min2"></div></section>
+  <section id="levels"><h2 id="lv-h">Levels</h2><div data-draw="d-levels" class="min3"></div></section>
+  <section id="more" class="folds">
+    <details><summary>Test results for every setup</summary><div data-draw="d-tests"></div></details>
+    <details><summary>How the calendar has scored</summary><div data-draw="d-score"></div></details>
+    <details><summary>Scheduled events</summary><div data-draw="d-events"></div></details>
+    <details><summary>Account and risk checks</summary><div data-draw="d-acct"></div></details>
+    <details><summary>What changed in the plan</summary><div data-draw="d-review"></div></details>
+    <a href="nasdaq.html">Nasdaq detail: timeframes and scorecard</a>
+    <a href="btc.html">BTC detail: timeframes and levels</a>
+    <a href="research.html">Research and macro</a>
+  </section>
+</div>
+</main>
+<footer><h2>My limits</h2><p data-draw="d-limits"></p><p class="k" id="site-stamp" data-built="{BUILT}"></p><p class="k">Read-only. Past results can fail to repeat. Not financial advice.</p></footer>
+<noscript><p class="stale">This page needs JavaScript for live prices.</p></noscript>

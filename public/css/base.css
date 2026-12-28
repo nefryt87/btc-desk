@@ -95,3 +95,13 @@ section[id], details[id], .rs-h { scroll-margin-top: 60px; }
 .lv-t { min-width: 0 !important; width: 100%; font-size: 13.5px; } .lv-t td, .lv-t th { padding: 8px 6px !important; min-width: 0 !important; } .lv-gh { color: #9ecbff !important; font-weight: 600; } .pn-l li.strong span, .pn-l li.strong b { color: #fff; font-weight: 700; }
 
 .pn-bar.lv-bar { background: linear-gradient(90deg, #a8434c, #3a4452 50%, #2f9d74); }
+
+/* Dec 28 redesign: the detail and research pages use the main page's calm look. No gradients, glows or decoration. */
+body #dash-root { background: #0e1217; --color-accent: #8ab4ff; --cds-chart-categorical-1: #8ab4ff; --color-ok: #6fd3a4; --color-bad: #f58a84; font-variant-numeric: tabular-nums; }
+body { background: #0e1217; }
+body .dk-card, body .dk-tile, body .wk-day, body .td-card, body .mo-card { background: #171d26; border: 1px solid #262d37; border-radius: 8px; box-shadow: none; backdrop-filter: none; }
+body .dk-tile::before, body .dk-h2::before { display: none; }
+body .dk-title { background: none; -webkit-background-clip: border-box; color: #e8ebf0; font-weight: 600; font-size: 34px; }
+body .dk-h2 { font-size: 17px; font-weight: 600; } body .dk-h3 { color: #e8ebf0; text-transform: none; letter-spacing: 0; font-size: 15px; }
+body .dk-nav { background: #0e1217; } body .dk-nav a, body .dk-nav a.nav-hot { min-height: 44px; display: inline-flex; align-items: center; background: #171d26; border-color: #262d37; border-radius: 8px; color: #e8ebf0; }
+body .dk-toggle button.on, body .dk-btn, body .hm-toggle button.on, body .c2-tg button.on { background: #8ab4ff; color: #0e1217; box-shadow: none; }

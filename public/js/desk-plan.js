@@ -1,17 +1,9 @@
 // desk-plan.js: draws "Trades now", the risk check, the two-market snapshot and the plan review. All numbers come from plan-engine.js.
-dash.calc('plan_now', {
-  inputs: ['plan_rules', 'market', 'hl_account', 'valuation'],
-  fn: (plan_rules, market, acct, valuation) => {
-    const g = (k) => acct.find((r) => r.kind === k), real = valuation.find((r) => r.slug === 'realized');
-    return PlanEngine.evaluate({rules: plan_rules[0], market: market[0], now: Date.now(), realized: real ? Number(real.value) : null,
-      account: {equity: g('equity') ? g('equity').value : 0, pnl: g('pnl') || null, positions: acct.filter((r) => r.kind === 'position')}});
-  }
-});
 (function () {
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const usd = (v) => (v == null ? '—' : '$' + d3.format(',.0f')(v));
   const now = (box, what) => { const d = dash.data('plan_now'); if (d.status === 'ok' && d.data) return d.data; if (!box.children.length || d.status === 'error') box.textContent = d.status === 'error' ? 'Couldn\'t load the ' + what + ' from Hyperliquid. Trying again in a few seconds.' : 'Loading…'; return null; };
-  const LAB = {go: ['Enter now', 'go'], open: ['Open', 'go'], blocked: ['Blocked', 'warn'], wait: ['Waiting', 'wait'], later: ['Not open yet', 'later'], missed: ['Missed', 'later'], off: ['Off', 'later'], done: ['Ended', 'later']};
+  const LAB = {go: ['Enter now', 'go'], open: ['Open', 'go'], blocked: ['Blocked', 'warn'], wait: ['Waiting', 'wait'], later: ['Not open yet', 'later'], missed: ['Missed', 'later'], off: ['Off', 'later'], done: ['Ended', 'later'], paper: ['Paper trade', 'later']};
 
   dash.draw('pn-call', (box) => {
     const p = now(box, 'plan'); if (!p) return;
@@ -30,7 +22,7 @@ dash.calc('plan_now', {
     const p = now(box, 'trades'); if (!p) return;
     const openIds = new Set(Array.from(box.querySelectorAll('details[open]')).map((d) => d.dataset.id));
     box.replaceChildren();
-    const order = {open: 0, go: 1, blocked: 2, wait: 3, missed: 4, later: 5, off: 6, done: 7};
+    const order = {open: 0, go: 1, blocked: 2, wait: 3, missed: 4, later: 5, off: 6, done: 7, paper: 5};
     p.trades.slice().sort((a, b) => (order[a.state] - order[b.state]) || (b.core - a.core) || (a.starts - b.starts)).forEach((t) => {
       if (t.state === 'done') return;
       const [lab, cls] = LAB[t.state], s = t.setup, c = el('article', 'pn-t ' + cls + ' ' + (t.side === 'Long' ? 'long' : 'short'));
