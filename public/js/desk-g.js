@@ -14,11 +14,13 @@ dash.draw('wk-days', (el) => {
   const today = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10);
   const left = P.data.filter((p) => p.date >= today).slice(0, 7);
   if (!left.length) { el.textContent = 'This plan has run out: its last day was ' + (P.data.length ? SM.fmtDayW(SM.parse(P.data[P.data.length - 1].date)) : 'not set') + '. Ask Claude for a new one.'; return; }
+  const btcDay = new Date().toISOString().slice(0, 10);
   left.forEach((p) => {
     const c = cm.get(p.date) || {}; const v = Number(c.season_points || 0);
     const card = mk('div', 'wk-day ' + (v > 0 ? 'wk-up' : v < 0 ? 'wk-dn' : 'wk-mx'));
     const head = mk('div', 'wk-head');
     head.append(mk('div', 'wk-date', SM.fmtDayW(SM.parse(p.date))));
+    if (btcDay !== today && p.date === btcDay) head.append(mk('span', 'dk-pill neu', 'BTC day now'));
     const pill = mk('span', 'dk-pill ' + (v > 0 ? 'pos' : v < 0 ? 'neg' : 'neu'), (c.bias || '—') + ' ');
     const pts = mk('span', null, (v > 0 ? '+' : '') + v);
     pts.setAttribute('data-source', 'confluence_days'); pts.setAttribute('data-field', 'season_points'); pts.setAttribute('data-where', 'date=' + p.date);

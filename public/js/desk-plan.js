@@ -63,6 +63,7 @@ dash.calc('plan_now', {
       m.levels.forEach((l) => { if (!done && l.side === 'below') here(); const li = el('li', l.side); li.append(el('span', null, l.name), el('b', null, usd(l.px)), el('em', null, SM.pct((l.px / m.px - 1) * 100) + '%')); ul.append(li); });
       if (!done) here();
       c.append(ul, el('div', 'pn-atr', 'Typical move: ' + usd(m.atr4h) + ' per 4h candle, ' + usd(m.atrD) + ' a day'));
+      if (m.realized) { const g = (m.px / m.realized - 1) * 100, r = el('div', 'pn-real ' + (g >= 0 ? 'up' : 'dn')); r.append(el('b', null, 'Realized price ' + usd(m.realized)), el('span', null, 'The average on-chain cost of all coins. Price is ' + Math.abs(g).toFixed(1) + '% ' + (g >= 0 ? 'above' : 'below') + ' it. A weekly close above it (Sunday, 6 pm CT) ends the plan\'s BTC shorts.')); ul.before(r); }
       if (k === 'XYZ100') { const n = dash.data('nas_signal'); if (n.status === 'ok' && n.data[0]) { const x = n.data[0]; c.append(el('div', 'pn-atr', 'NQ Snapback (your own system, outside this plan): ' + x.status + '. RSI(2) ' + x.rsi2 + ' at the ' + SM.fmtDay(SM.parse(x.date)) + ' close; it buys under 10.')); } }
       box.append(c);
     });
@@ -77,7 +78,9 @@ dash.calc('plan_now', {
   document.querySelectorAll('details.rs').forEach((d) => d.addEventListener('toggle', () => { if (d.open) window.dispatchEvent(new Event('resize')); }));
   // a link to a section inside a folded group opens the group first
   const reveal = () => { const t = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); const g = t && t.closest('details.rs'); if (g && !g.open) { g.open = true; requestAnimationFrame(() => t.scrollIntoView()); } };
-  window.addEventListener('hashchange', reveal); reveal();
+  // links to a section that moved to the research page still work
+  const moved = () => { if (document.body.dataset.page === 'main' && location.hash.length > 1 && !document.getElementById(location.hash.slice(1))) location.replace('research.html' + location.hash); };
+  window.addEventListener('hashchange', () => { moved(); reveal(); }); moved(); reveal();
 })();
 
 // Season against reality: how the calendar has done this season, and the tests on "is the high already in"

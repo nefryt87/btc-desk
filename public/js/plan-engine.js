@@ -21,7 +21,7 @@
     return v ? pv / v : null;
   }
 
-  function snapshot(m, now) {
+  function snapshot(m, now, realized) {
     const h4 = closed(m.h4, 4 * H, now), d1 = closed(m.d1, D, now), day = Math.floor(now / D) * D, wk = weekStart(now), mo = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
     const w7 = m.h4.filter((x) => x.t >= now - 7 * D), a4 = atr(h4), aD = atr(d1);
     const s = {px: m.px, chg24: m.chg24, atr4h: a4, atrD: aD, lo7: min(w7.map((x) => x.l)), hi7: max(w7.map((x) => x.h)),
@@ -30,7 +30,7 @@
     s.rangePct = Math.round((s.px - s.lo7) / (s.hi7 - s.lo7) * 100);
     // levels: fibs of the 14-day swing are only shown where they land on another level (within a quarter of a 4h ATR)
     const w14 = m.h4.filter((x) => x.t >= now - 14 * D), lo = w14.reduce((a, b) => (b.l < a.l ? b : a)), hi = w14.reduce((a, b) => (b.h > a.h ? b : a));
-    const base = [['7-day high', s.hi7], ['7-day low', s.lo7], ['daily VWAP', s.vwapD], ['weekly VWAP', s.vwapW], ['monthly VWAP', s.vwapM], ['20-day average', s.sma20],
+    const base = [['7-day high', s.hi7], ['7-day low', s.lo7], ['daily VWAP', s.vwapD], ['weekly VWAP', s.vwapW], ['monthly VWAP', s.vwapM], ['20-day average', s.sma20], ['realized price', realized],
       ['14-day high', hi.h], ['14-day low', lo.l]].filter((x) => x[1] != null && !(x[0] === '14-day high' && hi.h === s.hi7) && !(x[0] === '14-day low' && lo.l === s.lo7));
     const up = lo.t < hi.t, R = hi.h - lo.l;
     const lv = base.map((x) => ({name: x[0], px: x[1]}));
@@ -112,7 +112,8 @@
 
   function evaluate(inp) {
     const R = inp.rules, now = inp.now, A = inp.account || {equity: 0, positions: []}, eq = A.equity || 0, L = R.limits, M = {};
-    Object.keys(inp.market).forEach((k) => { M[k] = snapshot(inp.market[k], now); });
+    Object.keys(inp.market).forEach((k) => { M[k] = snapshot(inp.market[k], now, k === 'BTC' ? inp.realized : null); });
+    if (M.BTC && inp.realized) M.BTC.realized = Math.round(inp.realized);
     const coinOf = (c) => String(c).replace('xyz:', ''), ctx = {now: now, eq: eq, realized: inp.realized, fired: {}};
     const ev = R.events.map((e) => ({label: e.label, t: ms(e.at)})), near = ev.find((e) => Math.abs(e.t - now) <= L.event_minutes * 60e3);
     const nasShut = R.nasdaq_closed.find((c) => now >= ms(c.from) && now < ms(c.to)), wkd = (() => { const w = new Date(now - CT).getUTCDay(); return w === 0 || w === 6; })();

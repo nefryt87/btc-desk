@@ -65,5 +65,16 @@ head = f"""<!DOCTYPE html>
 </head><body><div id="dash-root">
 <p class="site-stamp" id="site-stamp" data-built="{manifest['built_at']}">Data built {manifest['built_at'].replace('T', ' ')[:16]} UTC · live prices from Hyperliquid</p>
 """
-open(os.path.join(PUB, 'index.html'), 'w').write(head + body + "\n</div></body></html>\n")
+# The research groups live on their own page, so the main page stays short. Both come from index.src.html.
+i, j = body.index("<div class='rs-h' id='research'>"), body.index("<details class='dk-foot' id='notes'>")
+research, main = body[i:j], body[:i] + ("<a class='rs-link' href='research.html'><b>Research</b><span>Chart detail, seasonality, long-term cycle, macro and "
+    "untested setup ideas. Nothing there is a plan trade.</span></a>") + body[j:]
+k, l = body.index("<header id='overview'>"), i
+rhead = ("<header id='overview'><h1 class='dk-title'>Research</h1></header> <nav class='dk-nav' aria-label='Sections'><a href='index.html' class='nav-hot'>← Trading desk</a>"
+         "<a href='#g-chart'>BTC chart</a><a href='#g-season'>Seasonality</a><a href='#g-cycle'>Cycle</a><a href='#g-macro'>Macro</a><a href='#g-ideas'>Setup ideas</a></nav> <p class='dk-note'>Background and untested ideas. Nothing here is a plan trade.</p> ")
+def page(name, title, html):
+    h = head.replace('<title>BTC + Nasdaq trading desk</title>', '<title>' + title + '</title>').replace('<body>', '<body data-page="' + ('main' if name == 'index.html' else 'research') + '">')
+    open(os.path.join(PUB, name), 'w').write(h + html + "\n</div></body></html>\n")
+page('index.html', 'BTC + Nasdaq trading desk', main)
+page('research.html', 'Research · BTC + Nasdaq desk', body[:k] + rhead + re.sub(r"<div class='rs-h' id='research'>.*?</div>", '', body[l:], count=1, flags=re.S))
 print("built", version, len(sources), "sources")

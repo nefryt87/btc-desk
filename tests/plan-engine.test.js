@@ -30,4 +30,5 @@ ok('oversized plan position is flagged', () => { const r = run(T('2027-01-12T10:
 ok('BTC-JAN held through a daily close under the VWAP: exit now', () => { const now = T('2027-01-03T19:00'), r = run(now, {d1: mk(now, D, 60, (t, a) => a === 1 ? {o: 45000, h: 45100, l: 44000, c: 44100} : flat(45000, 1000)())}, {}, {positions: [P({size: 0.04, value: 1800})]}); assert(/^Exit now/.test(tr(r, 'BTC-JAN').need)); assert.equal(r.tone, 'bad'); });
 ok('weekly loss limit blocks new trades', () => { const now = T('2026-12-22T10:00'), r = run(now, {h4: sweep(now, true), px: 44650}, {}, {pnl: {day: -50, week: -450}}); assert.equal(tr(r, 'BTC-SWEEP').state, 'blocked'); assert.equal(r.tone, 'bad'); });
 ok('after Jan 31: plan ended', () => assert(/ended/.test(run(T('2027-02-02T10:00')).call)));
+ok('realized price is a BTC level only', () => { const r = run(T('2026-12-22T10:00')); assert(r.market.BTC.levels.some((l) => /^realized price/.test(l.name) && l.px === 49700 && l.side === 'above')); assert(!r.market.XYZ100.levels.some((l) => /realized/.test(l.name))); });
 console.log(n + ' checks passed');

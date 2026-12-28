@@ -11,7 +11,8 @@ document.querySelectorAll('[data-ucmk]').forEach((b) => b.addEventListener('clic
   document.querySelectorAll('[data-ucmk]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   ucDrawAll();
 }));
-const ucToday = () => new Date().toISOString().slice(0, 10);
+// BTC days are UTC days (they start 6 pm Central); Nasdaq dates follow the Central calendar
+const ucToday = () => new Date(Date.now() - (ucMk === 'NAS' ? 6 * 3600000 : 0)).toISOString().slice(0, 10);
 // Nasdaq closes up on about 55% of all days, so its colors are measured from there; BTC keeps its old bands
 const ucTone = (up, n) => { if (!n) return 'cf'; const s = up / n, c = ucMk === 'BTC' ? [0.75, 0.6, 0.4, 0.25] : [0.7, 0.62, 0.48, 0.4]; return s >= c[0] ? 'su' : s >= c[1] ? 'lu' : s <= c[3] ? 'sd' : s <= c[2] ? 'ld' : 'cf'; };
 const ucF = (r, k) => r[ucMode + k];
