@@ -85,7 +85,7 @@ review = [
     ("Nasdaq weak close", "Tested setup at 0.5% risk", "Retired", "Dec 28 re-test: lost before 2010, average only +0.01R after costs"),
     ("Nasdaq 100-day breakout", "Tested setup at 0.5% risk", "Retired", "Dec 28 re-test: average \u22120.12R after costs, worse than random entries"),
     ("Risk limit", "2% across all open trades", "Updated", "1% on any one trade"),
-    ("Seasonal calendar colors", "Any day up in two thirds of years was green", "Updated", "A day needs both halves of its history to agree. No single day or window has beaten luck"),
+    ("Seasonal calendar colors", "Any day up in two thirds of years was green", "Updated", "Each day shows the odds of a green close from its weekday and date, plus a usual range. The range tested well, the odds did not"),
     # item, was, verdict, now
     ("BTC sweep and reclaim (BTC-SWEEP)", "Optional long at 1% risk, listed as +0.12R a trade", "Retired", "Dec 27 test on 2016–2026: 452 trades, average −0.06R after costs"),
     ("BTC failed-bounce short (BTC-FADE)", "Optional short from Jan 8 at half risk", "Retired", "Dec 27 test on 2016–2026: 516 trades, average −0.03R after costs"),

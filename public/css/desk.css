@@ -30,7 +30,7 @@ section { padding: 20px 16px; border-bottom: 1px solid var(--line); min-width: 0
 .seg { display: flex; background: var(--panel); border-radius: 8px; flex: none; } .seg button { min-width: 76px; height: 44px; border: 0; border-radius: 8px; background: none; font-weight: 500; } .seg button[aria-pressed=true] { background: var(--acc); color: var(--bg); }
 .days { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .day { display: grid; grid-template-columns: 58px 1fr auto; column-gap: 10px; align-items: center; width: 100%; min-height: 64px; padding: 10px 12px; text-align: left; line-height: 1.35; border-radius: 8px; border: 2px solid transparent; background: var(--panel); }
-.day small, .cap small { display: block; font-size: 13px; color: var(--mut2); } .day > :last-child { text-align: right; } .day b { display: block; }
+.day small, .cap small { display: block; font-size: 13px; color: var(--mut2); } .day > :nth-child(3) { text-align: right; } .day b { display: block; }
 .today { border-color: var(--acc) !important; } .g1 { background: var(--upb); } .r1 { background: var(--dnb); } .g2 { background: #1e6b4b; } .r2 { background: #8a3134; } .g1 .t { color: var(--up); } .r1 .t { color: var(--dn); }
 .yrs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 12px; } .yrs div { display: flex; justify-content: space-between; font-size: 13px; } .yrs span:first-child { color: var(--mut); } .det { padding: 6px 12px 12px; } .det p { margin-bottom: 6px; }
 .mon { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; } .mon .k { text-align: center; }
@@ -53,3 +53,5 @@ svg { display: block; width: 100%; height: auto; } svg text { font: 12px 'IBM Pl
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .gap { margin-top: 12px; } section > div > h2 + .row, section > div > h2 + .mut, #setups [data-draw] > .mut:first-child { margin-top: 6px; } #setups .li:first-of-type { margin-top: 10px; } #calendar [data-draw] > p:first-child { margin-top: 10px; } #levels h2 { margin-bottom: 8px; }
 .cell .c, .li > :nth-child(1) { white-space: nowrap; } #setups .li > :nth-child(1) { white-space: normal; }
+.rg { display: flex; justify-content: flex-end; align-items: baseline; gap: 6px; } .rg i { font-style: normal; font-size: 13px; color: var(--mut2); } .day .rg small { display: inline; min-width: 42px; text-align: right; } .det .kv { margin-top: 0; }
+.day .ev { grid-column: 2 / -1; margin-top: 4px; }

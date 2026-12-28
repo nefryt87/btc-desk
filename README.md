@@ -59,7 +59,7 @@ python3 alerts/check.py --daily     # prints the morning report if no Telegram s
 ```
 - The Nasdaq seasonal calendar comes from `pipeline/nas_season.py`: daily highs, lows and closes since 1985 (`pipeline/raw/ndx_ohlc.csv`, topped up from Yahoo), with luck checks for days and date windows, and the January long tested with its stop.
 - The main page is `src/desk.html`, `public/css/desk.css` and `public/js/desk-main.js`. `build_site.py` turns them into `index.html`, and builds `research.html` from the lower half of `public/index.src.html`.
-- `pipeline/calendar_grades.py` grades every calendar day and swing window. Only what holds up in both halves of the history gets a color, pale unless it also beats luck.
+- `pipeline/calendar_grades.py` grades every calendar day and swing window. It also writes each day's outlook: the odds of a green close and a usual and big-day range (tested in `research/day_outlook_test.py`: the range holds up, the odds don't).
 - `research/` holds the Dec 28 re-test: the pass bar (`PROTOCOL.md`), the test (`node nas_retest.js <vix.json>`) and the setups that failed. `python3 research/setup_tests.py` updates the table on the site.
 - BTC seasonal days are UTC days, so each one starts at 6 pm Central the evening before. The plan and Nasdaq dates use Central time.
 - A plan trade with `"paper": True` in `pipeline/plan.py` is followed and scored but never becomes an order or an alert. BTC-JAN is one since Dec 28.

@@ -17,3 +17,9 @@ Per setup, the filter with the best kept-minus-skipped gap before 2010 is judged
 ## Bar 4: is a calendar day or window real?
 A day is green or red only if its up rate differs from normal in the same direction in both halves of the history AND it passes a false-discovery check across all days of that market (10%).
 Weaker: "lean" needs both halves to agree and p under 0.10; it is shown in a pale shade. All others are gray. The whole calendar is also scored walk-forward: each year predicted only from the years before it.
+
+# Day outlook (added Dec 28, 2026, before its results were seen)
+**Odds of a green close.** Combine, in log-odds, the normal up rate, the weekday's up rate and the calendar date's up rate (that date and two days either side). Each is pulled toward normal by a shrink strength chosen on older data only (BTC before 2020, Nasdaq before 2006). Judge once on the newer data, each year predicted only from earlier years.
+It counts as a real edge only if it beats the plain up rate on squared error, with a 90% month-block bootstrap range above 0. Otherwise the page still shows the odds, says they are close to a coin flip, and stays pale.
+**Range.** Topside = the day's high against the prior close, downside = the day's low against the prior close, both scaled by the average true range of the last 20 days, by weekday. The usual range is the median (about half of days go further). The wide range is the 90th percentile (about 1 in 10 goes further).
+It passes if, on newer data, 45-55% of days go past the usual lines and 7-13% past the wide lines.
