@@ -49,7 +49,7 @@ Edit `alerts/alerts.json` on GitHub (pencil icon, works on the phone app too):
 - The page and the bot read your wallet from Hyperliquid's public API. Anyone with the site URL sees your equity, positions and orders. Vercel URLs aren't listed anywhere, but share the link only with people you'd show your account to. (To hide it, delete the `account` section in `build_site.py`.)
 - There is one trade plan. Its rules live in `pipeline/plan.py`; `public/js/plan-engine.js` turns them into live entries, stops and sizes. The site, `public/tools/plan_status.py` and the morning report all use that engine. `node tests/plan-engine.test.js` checks the rules. The plan window ends Jan 31, 2027.
 - Events after Feb 28 and the seasonal window (Nov 28 – Feb 28) don't extend themselves.
-- `alerts/alerts.json` still holds the retired Dec 20 levels. Replace them before connecting Telegram.
+- The alert bot follows the plan by itself: entries, exits, cancellations and broken risk limits, each sent once. `alerts/alerts.json` is only for extra price levels you add.
 - Pasted CoinGlass liquidations are saved in your browser only.
 
 ## Run it yourself

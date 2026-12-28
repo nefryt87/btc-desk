@@ -24,7 +24,7 @@ for dex in ("", "xyz"):
     s, o = hl({"type": "clearinghouseState", "user": W, "dex": dex}), hl({"type": "frontendOpenOrders", "user": W, "dex": dex})
     for p in s["assetPositions"]:
         q = p["position"]; pos.append({"coin": q["coin"], "size": float(q["szi"]), "entry": float(q["entryPx"]), "upnl": float(q["unrealizedPnl"]), "liq": q.get("liquidationPx"), "value": float(q["positionValue"]),
-                                       "has_stop": any(x["coin"] == q["coin"] and x.get("triggerPx") and x.get("reduceOnly") is not False for x in o)})
+                                       "has_stop": any(x["coin"] == q["coin"] and str(x.get("orderType")).lower().startswith("stop") and x.get("reduceOnly") is not False and (x["side"] == "B") == (float(q["szi"]) < 0) for x in o)})
 eq = next((float(b["total"]) for b in hl({"type": "spotClearinghouseState", "user": W})["balances"] if b["coin"] == "USDC"), 0)
 real = next((r["value"] for r in site("valuation") if r["slug"] == "realized"), None)
 inp = {"rules": site("plan_rules")[0], "market": {"BTC": market("BTC"), "XYZ100": market("xyz:XYZ100")}, "now": now, "realized": real, "account": {"equity": eq, "positions": pos, "pnl": {"day": net(day + 6 * H), "week": net(wk + 6 * H)}}}

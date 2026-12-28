@@ -110,7 +110,7 @@
     for (const dex of ['', 'xyz']) {
       const s = await post({type: 'clearinghouseState', user: WALLET, dex});
       const ords = await post({type: 'frontendOpenOrders', user: WALLET, dex});
-      s.assetPositions.forEach((p) => { const q = p.position; out.push({kind: 'position', coin: q.coin, size: +q.szi, entry: +q.entryPx, upnl: +q.unrealizedPnl, liq: q.liquidationPx == null ? null : +q.liquidationPx, value: +q.positionValue, has_stop: ords.some((o) => o.coin === q.coin && o.triggerPx && o.reduceOnly !== false)}); });
+      s.assetPositions.forEach((p) => { const q = p.position; out.push({kind: 'position', coin: q.coin, size: +q.szi, entry: +q.entryPx, upnl: +q.unrealizedPnl, liq: q.liquidationPx == null ? null : +q.liquidationPx, value: +q.positionValue, has_stop: ords.some((o) => o.coin === q.coin && /^stop/i.test(o.orderType) && o.reduceOnly !== false && (o.side === 'B') === (+q.szi < 0))}); });
       ords.forEach((o) => out.push({kind: 'order', coin: o.coin, side: o.side === 'B' ? 'Buy' : 'Sell', size: +o.sz, price: +o.limitPx, type: o.orderType, trigger: o.triggerPx ? +o.triggerPx : null}));
     }
     const sp = await post({type: 'spotClearinghouseState', user: WALLET});

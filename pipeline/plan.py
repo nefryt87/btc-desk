@@ -37,7 +37,7 @@ rules = {
         {"id": "BTC-FADE", "name": "BTC failed-bounce short", "market": "BTC", "unit": "BTC", "side": "Short", "core": False, "rule": "fade", "risk_pct": 0.5, "min_stop_pct": 1.5,
          "start": T("2027-01-08T00:00"), "end": T("2027-02-01T00:00"), "start_label": "Jan 8", "window": "Jan 8 – Jan 31", "tp_r": [1.5, 3],
          "exit": "A third off at 1.5R, the rest at 3R.", "kill": "A weekly close above realized price ends BTC shorts",
-         "why": "Late January has leaned weak in bear years. Half risk because the edge is thin."},
+         "why": "Late January has leaned weak in bear years. Unproven: tested on 2018-2026, this rule broke even over 547 trades. Its Jan 8-31 trades averaged +0.34R, but there were only 32 and the likely range includes a loss. Half risk at most, and skipping it is fine."},
     ],
     "events": [{"label": a, "at": T(b)} for a, b in (("PCE and GDP", "2026-12-23T07:30"), ("the jobs report", "2027-01-08T07:30"), ("CPI", "2027-01-13T07:30"),
                ("the Fed decision", "2027-01-27T13:00"), ("PCE and Q4 GDP", "2027-01-28T07:30"))],

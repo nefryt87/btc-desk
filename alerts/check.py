@@ -3,7 +3,7 @@
 #   python3 alerts/check.py --daily   send the 6 am CT morning summary
 #   python3 alerts/check.py --test    send a test message
 # Needs repo secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Without them it prints instead of sending.
-import json, os, sys, time, urllib.parse, urllib.request
+import json, os, subprocess, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
@@ -78,10 +78,44 @@ def account():
         orders = hl({"type": "frontendOpenOrders", "user": WALLET, "dex": dex})
         for p in s["assetPositions"]:
             q = p["position"]; coin = q["coin"]
-            stop = any(o["coin"] == coin and o.get("triggerPx") for o in orders)
+            stop = any(o["coin"] == coin and str(o.get("orderType")).lower().startswith("stop") and o.get("reduceOnly") is not False and (o["side"] == "B") == (float(q["szi"]) < 0) for o in orders)   # a take-profit is not a stop
             out["positions"].append({"coin": coin, "size": float(q["szi"]), "entry": float(q["entryPx"]), "upnl": float(q["unrealizedPnl"]),
                                      "liq": q.get("liquidationPx"), "value": float(q["positionValue"]), "stop": stop})
     return out
+
+def plan_events(p, seen, now_ms):
+    """Compare the live plan with what was last reported. Returns (messages, new memory). A state is reported once, when it starts."""
+    msgs, cur = [], {}
+    f = lambda v: "$" + fmt(float(v))
+    for t in p.get("trades", []):
+        s, k = t.get("setup") or {}, "trade:" + t["id"]
+        cur[k] = st = "exit" if t.get("exit_now") else t["state"]
+        if st == seen.get(k): continue
+        name = f"{t['name']} ({t['id']})"
+        if st == "go":
+            tp = f"\nTargets {f(s['t1'])}, then {f(s['t2'])}" if s.get("t1") else ""
+            msgs.append(f"🟢 <b>Enter now: {name}</b>\n{t['side']} {s['size']:.3f} {t['unit']} at about {f(s['entry'])}, stop {f(s['stop'])}{tp}\nRisk ${s['risk']:,.0f}. {t['exit']}")
+        elif st == "exit": msgs.append(f"🔴 <b>Exit now: {name}</b>\n{t['exit_now']}")
+        elif st == "blocked": msgs.append(f"🟡 <b>Blocked: {name}</b>\n{t['need']}")
+        elif st == "off" and k in seen: msgs.append(f"⚪ <b>Cancelled: {name}</b>\n{t['need']}")
+        elif st == "missed" and seen.get(k) in ("wait", "blocked"): msgs.append(f"⚪ <b>Missed: {name}</b>\n{t['need']}")
+        # a timed entry gets one reminder in the two hours before it
+    for t in p.get("trades", []):
+        k = "soon:" + t["id"]
+        if t["state"] == "wait" and t["id"] == "BTC-JAN" and 0 < t["starts"] - now_ms <= 2 * 3_600_000:
+            cur[k] = "sent"
+            if seen.get(k) != "sent": msgs.append(f"⏰ <b>Coming up: {t['name']}</b>\n{t['need']}")
+        elif k in seen: cur[k] = seen[k]
+    for g in p.get("guard", []):
+        if g["label"] == "Stops": continue                     # the no-stop warning below covers it
+        k = "guard:" + g["label"]; cur[k] = "ok" if g["ok"] else "bad"
+        if not g["ok"] and seen.get(k) != "bad": msgs.append(f"⚠️ <b>{g['label']}: {g['value']}</b>\n{g['note']}".strip())
+    return msgs, cur
+
+def plan_status():
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "public", "tools", "plan_status.py")], capture_output=True, text=True, timeout=240)
+    if r.returncode: raise RuntimeError(r.stderr[-300:])
+    return json.loads(r.stdout)
 
 def check():
     cfg = load(ALERTS, {"alerts": []}); st = load(STATE, {"fired": {}, "nostop_warned": {}})
@@ -125,6 +159,12 @@ def check():
             name = coin.replace("xyz:", "")
             label = {"above": "hit", "below": "hit", "close_above": "closed above", "close_below": "closed below"}[side]
             msgs.append(f"🔔 <b>{name} {label} {fmt(lvl)}</b>\n{how}\n{a.get('note', '')}".strip())
+    # the plan itself: entries, exits, cancellations and broken risk limits, from the same engine as the site
+    plan_new = None
+    try:
+        pm, plan_new = plan_events(plan_status(), st.get("plan", {}), now); msgs += pm
+    except Exception as e:
+        print("::warning title=Plan check failed::" + str(e)[:200])
     # positions without a stop: warn once per position
     try:
         acc = account(); seen = st.setdefault("nostop_warned", {})
@@ -144,7 +184,10 @@ def check():
         if msgs:
             if send("\n\n".join(msgs)):
                 st["fired"].update({i: now for i in hits}); st["nostop_warned"].update(warned)
-        else: print("no alerts fired")
+                if plan_new is not None: st["plan"] = plan_new
+        else:
+            print("no alerts fired")
+            if plan_new is not None: st["plan"] = plan_new
     finally:
         if json.dumps(st, sort_keys=True) != before:      # only touch the file (and the repo) when something changed
             json.dump(st, open(STATE, "w"), indent=1)
@@ -175,6 +218,13 @@ def daily():
                          + (f"\nVWAP day {fmt(dv)} · week {fmt(wv)}" if dv and wv else ""))
         except Exception as e:
             lines.append(f"\n{coin}: data error {e}")
+    try:
+        p = plan_status(); lines.insert(1, "<b>" + p["call"] + "</b>")
+        lines.append("\n<b>Plan trades</b>")
+        for t in p["trades"]:
+            if t["state"] != "done": lines.append(f"• {t['name']}: {t['need']}")
+    except Exception as e:
+        lines.append(f"\nPlan: error {str(e)[:120]}")
     armed = [a for a in cfg.get("alerts", []) if a.get("active", True) and a["id"] not in st.get("fired", {})]
     if armed:
         lines.append("\n<b>Armed alerts</b>")
