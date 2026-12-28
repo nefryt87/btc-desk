@@ -210,11 +210,11 @@
   };
   // ---------- streaming prices ----------
   // Hyperliquid's websocket sends every price change. If it can't connect, prices are read every 5 seconds instead.
-  const NAMES = {'BTC': 'BTC', 'xyz:XYZ100': 'XYZ100', 'xyz:VIX': 'VIX'}, fns = [];
+  const NAMES = {'BTC': 'BTC', 'xyz:XYZ100': 'XYZ100'}, fns = [];
   const Live = window.Live = {px: {}, ctx: {}, at: 0, mode: 'poll', on: (f) => fns.push(f)};
   let ws = null, retry = 2000, touched = 0, lastDraw = 0;
   function price(coin, px, ctx) {
-    const k = NAMES[coin]; if (!k || !(px > 0)) return; Live.px[k] = px; if (ctx) Live.ctx[k] = {funding: +ctx.funding, oi: +ctx.openInterest}; if (k !== 'VIX') Live.at = Date.now();
+    const k = NAMES[coin]; if (!k || !(px > 0)) return; Live.px[k] = px; if (ctx) Live.ctx[k] = {funding: +ctx.funding, oi: +ctx.openInterest}; Live.at = Date.now();
     const m = state.market && state.market.status === 'ok' ? state.market.data[0][k] : null, q = state.m15 && state.m15.status === 'ok' ? state.m15.data[0][k] : null;
     if (m) { m.px = px; if (m.open24) m.chg24 = (px / m.open24 - 1) * 100; }
     const put = (c, len) => { const x = c && c[c.length - 1]; if (x && Date.now() < x.t + len) { x.c = px; x.h = Math.max(x.h, px); x.l = Math.min(x.l, px); } };

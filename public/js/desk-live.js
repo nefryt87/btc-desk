@@ -1,6 +1,6 @@
 // desk-live.js: the live pages (nasdaq.html, btc.html) and the setups list on the main page.
 // Prices stream over Hyperliquid's websocket. Every setup, level and score is worked out in the browser from that price; nothing here is typed in or stored.
-dash.calc('nas_now', { inputs: ['nas_daily', 'market', 'm15'], fn: (daily, market, m15) => NasEngine.run({daily: daily, m15: m15[0].XYZ100, h1: market[0].XYZ100.h1, px: market[0].XYZ100.px, vix: Live.px.VIX || null, now: Date.now()}) });
+dash.calc('nas_now', { inputs: ['nas_daily', 'market', 'm15', 'nas_vix'], fn: (daily, market, m15, vix) => NasEngine.run({daily: daily, m15: m15[0].XYZ100, h1: market[0].XYZ100.h1, px: market[0].XYZ100.px, vix: vix[0] ? vix[0].close : null, vixDate: vix[0] ? vix[0].date : null, now: Date.now()}) });
 (function () {
   const H = 3600e3, D = 864e5, MK = document.body.dataset.mkt || '', NAS = MK === 'XYZ100';
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };

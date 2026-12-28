@@ -116,3 +116,13 @@ try:
     if add: open(p, "w").write("\n".join([body] + add) + "\n")
     print("ndx ohlc", len(add), "days added, now to", (add or [last])[-1][:10])
 except Exception as e: print(f"::warning title=Index feed::ndx_ohlc.csv not updated: {e}")
+
+# VIX index closes for the Nasdaq scorecard (Hyperliquid's xyz:VIX market is not the spot index)
+try:
+    r = json.loads(get("https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=1mo&interval=1d", tries=2))["chart"]["result"][0]
+    off = r["meta"]["gmtoffset"]; nowl = datetime.now(timezone.utc) + timedelta(seconds=off); rows = []
+    for t, v in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
+        d = datetime.fromtimestamp(t + off, timezone.utc).date()
+        if v is not None and not (d == nowl.date() and nowl.hour < 16): rows.append({"date": d.isoformat(), "close": round(v, 2)})
+    assert rows; json.dump(rows, open(R + "/vix.json", "w")); print("vix to", rows[-1])
+except Exception as e: print(f"::warning title=Index feed::VIX not updated: {e}")

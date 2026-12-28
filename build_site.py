@@ -10,7 +10,7 @@ FILES = ("accumulation_backtest accumulation_plan backtest balanced_price cluste
          "confluence_weeks cycles day_swings days events extremes funding levels leverage_study macro "
          "month_stats monthly overlay_midterm overlay_peak path plan_buckets plan_entries plan_exits "
          "projection quarters roadmap scorecard season_days seasonal_v2 technicals valuation valuation_history "
-         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_daily nas_days nas_windows nas_months nas_if nas_trade nas_facts season_track season_tests").split()
+         "volume_profile week_ahead windows ytd plan_rules plan_review nas_signal nas_daily nas_vix nas_days nas_windows nas_months nas_if nas_trade nas_facts season_track season_tests").split()
 CALLS = {"live_price": ("get_ticker", {"instrument_name": "BTC_USD"})}
 for tf, ids in (("15m", ["ltf_15m"]), ("1h", ["ltf_1h", "vwap_1h"]), ("4h", ["ltf_4h", "vwap_4h"]), ("1D", ["ltf_1d", "vwap_1d"]), ("7D", ["ltf_1w"])):
     for i in ids: CALLS[i] = ("get_candlestick", {"instrument_name": "BTC_USD", "timeframe": tf})
@@ -35,6 +35,7 @@ if missing: sys.exit("missing datasets: " + ", ".join(missing))
 row0 = lambda n: json.load(open(os.path.join(PUB, 'data', n + '.json')))['rows']
 asof = [{"name": "On-chain data", "date": next(r['note'] for r in row0('valuation') if r['slug'] == 'price'), "max_days": 4},
         {"name": "Nasdaq closes", "date": row0('nas_signal')[0]['date'], "max_days": 6},      # a long weekend is up to five days
+        {"name": "VIX", "date": row0('nas_vix')[0]['date'], "max_days": 6},
         {"name": "BTC seasonal data", "date": row0('season_tests')[0]['asof_btc'], "max_days": 3}]
 
 version = time.strftime('%Y%m%d%H%M', time.gmtime())
